@@ -48,9 +48,8 @@ has to be the first frame of the video, 1920 x 1080: it bridges the moment until
 
 ## Widgets and layout
 
-Settings, Home Screen, **Widgets** puts a clock, the date and the weather above the apps. The sky behind the clock shows sun,
-clouds, fog, rain, snow or a thunderstorm, by day or by night. It is painted once when the weather changes, so it costs nothing
-in between.
+Settings, Home Screen, **Widgets** puts a clock, the date and the weather above the apps. They stand right on the
+picture, without a box of their own.
 
 The weather comes from [Open-Meteo](https://open-meteo.com) (CC BY 4.0), without an account, every half hour while the home screen is in
 front, and not at all while the widget is off. A TV does not know where it is. Under **Location** you can choose a city;

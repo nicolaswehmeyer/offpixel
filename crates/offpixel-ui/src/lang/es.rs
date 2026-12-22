@@ -13,7 +13,7 @@ pub const TABLE: super::Table = &[
     ("5 min", "5 min"),
     ("50 is the reference value. Higher values make blacks gray, lower values hide shadow detail.", "50 es el valor de referencia. Los valores más altos vuelven grises los negros y los más bajos ocultan detalles en las sombras."),
     ("60 min", "60 min"),
-    ("A large clock with a sky that follows the weather.", "Un reloj grande con un cielo que sigue el tiempo."),
+    ("A large clock beside date and weather.", "Un reloj grande junto a la fecha y el tiempo."),
     ("AI Brightness", "Brillo AI"),
     ("AI Picture", "Imagen AI"),
     ("AI Sound", "Sonido AI"),

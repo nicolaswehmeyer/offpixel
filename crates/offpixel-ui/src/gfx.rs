@@ -183,27 +183,6 @@ impl Image {
         })
     }
 
-    /// A picture from a function of the position, opaque, its colours from 0 to 1.
-    pub fn paint(w: i32, h: i32, color: impl Fn(f32, f32) -> [f32; 3]) -> Image {
-        let mut px = Vec::with_capacity((w * h * 4) as usize);
-        for i in 0..w * h {
-            let c = color((i % w) as f32 + 0.5, (i / w) as f32 + 0.5);
-            px.extend(c.map(|v| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8));
-            px.push(255);
-        }
-        Image { w, h, px }
-    }
-
-    #[cfg(test)]
-    pub fn bytes(&self) -> &[u8] {
-        &self.px
-    }
-
-    #[cfg(test)]
-    pub fn same_as(&self, other: &Image) -> bool {
-        self.px == other.px
-    }
-
     /// Area-average down to `w` x `h`: what keeps logos crisp instead of shimmering.
     pub fn shrink(self, w: i32, h: i32) -> Image {
         if w >= self.w || h >= self.h {

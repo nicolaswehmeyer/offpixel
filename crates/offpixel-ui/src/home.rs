@@ -730,7 +730,7 @@ impl Home {
         g.fade_down(rect(0.0, 260.0, W, H - 260.0), BLACK.a(0.72));
 
         // Before the tiles, which its shade must not dim.
-        widgets::draw(g, st, art, crate::local_time(), clock, self.headroom());
+        widgets::draw(g, st, crate::local_time(), clock, self.headroom());
 
         // Rows on their way out at the top make room for the clock.
         let shown = |y: f32| ((y - 130.0) / 150.0).clamp(0.0, 1.0);

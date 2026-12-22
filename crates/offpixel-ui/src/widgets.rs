@@ -1,13 +1,11 @@
 //! What may stand above the tiles: a clock, the date and the weather. Off until the user turns it on, and then drawn only
 //! when something changes.
 
-use crate::gfx::{rect, Align, Gfx, Icon, Style, Tex, BLACK, WHITE};
+use crate::gfx::{rect, Align, Gfx, Icon, Style, BLACK, WHITE};
 use crate::lang::tr;
 use crate::pages::State;
 use crate::sdl::Tm;
-use crate::sky::{self, Scene};
 use offpixel_json::Value;
-use std::collections::HashMap;
 
 const LEFT: f32 = 80.0;
 /// Centre of the first line, level with the clock.
@@ -123,115 +121,87 @@ fn degrees(t: f64) -> String {
     format!("{}°", t.round() as i64)
 }
 
-/// The clock with its little sky.
-const CARD: (f32, f32, f32, f32) = (LEFT, 56.0, sky::W as f32, sky::H as f32);
-
-/// What the sky behind the clock has to look like; nothing while there is no clock.
-pub fn scene(st: &State, hour: i32) -> Option<(Scene, bool)> {
-    if !st.flag("widgetClock", false) {
-        return None;
-    }
-    let shown = st
-        .weather
-        .as_ref()
-        .filter(|_| st.pref("widgetWeather", "off") != "off");
-    Some(match shown {
-        Some(w) => (sky::scene(w.code), w.day),
-        // Without the weather it at least knows day from night.
-        None => (Scene::Clear, (7..19).contains(&hour)),
-    })
+/// Text and icons stand right on the picture. A thin shadow and a hint of shade are all that keeps them readable.
+struct Pen<'a> {
+    g: &'a Gfx,
+    alpha: f32,
 }
 
-pub fn draw(
-    g: &Gfx,
-    st: &State,
-    art: &HashMap<String, Tex>,
-    now: Option<Tm>,
-    clock: &str,
-    alpha: f32,
-) {
-    let has_clock = st.flag("widgetClock", false);
+impl Pen<'_> {
+    const SHADOW: [(f32, f32, f32); 3] = [(0.0, 1.0, 0.3), (0.0, 3.0, 0.16), (1.0, 2.0, 0.16)];
+
+    fn text(&self, style: Style, x: f32, y: f32, align: Align, s: &str, ink: f32) -> f32 {
+        for (dx, dy, a) in Self::SHADOW {
+            let shadow = BLACK.a(a * self.alpha);
+            self.g.text(style, x + dx, y + dy, align, s, shadow);
+        }
+        self.g
+            .text(style, x, y, align, s, WHITE.a(ink * self.alpha))
+    }
+
+    fn icon(&self, icon: Icon, px: u8, x: f32, y: f32) {
+        for (dx, dy, a) in Self::SHADOW {
+            self.g
+                .icon(icon, px, x + dx, y + dy, BLACK.a(a * self.alpha));
+        }
+        self.g.icon(icon, px, x, y, WHITE.a(self.alpha));
+    }
+}
+
+const INK: f32 = 1.0;
+const SOFT: f32 = 0.84;
+
+pub fn draw(g: &Gfx, st: &State, now: Option<Tm>, clock: &str, alpha: f32) {
+    let clock = Some(clock).filter(|_| st.flag("widgetClock", false));
     let date = now
         .filter(|_| st.flag("widgetDate", false))
         .and_then(|t| date(t.date[3] as usize, t.date[1] as usize, t.date[0]));
     let mode = st.pref("widgetWeather", "off");
     let weather = st.weather.as_ref().filter(|_| mode != "off");
-    if alpha <= 0.0 || !has_clock && date.is_none() && weather.is_none() {
+    if alpha <= 0.0 || clock.is_none() && date.is_none() && weather.is_none() {
         return;
     }
-    let (ink, soft) = (WHITE.a(0.95 * alpha), WHITE.a(0.8 * alpha));
-    let mut left = LEFT;
-    if has_clock {
-        left += CARD.2 + 48.0;
+    g.glow(rect(-900.0, -900.0, 2900.0, 1900.0), BLACK.a(0.42 * alpha));
+    let pen = Pen { g, alpha };
+
+    // The clock takes the height of two lines; date and weather stand beside it, the forecast below.
+    let (mut left, mut y) = (LEFT, TOP);
+    if let Some(clock) = clock {
+        // The first digit has some air on its left.
+        let used = pen.text(Style::Clock, LEFT - 5.0, 120.0, Align::Left, clock, INK);
+        left += used + 40.0;
+        y = 92.0;
     }
-    if date.is_some() || weather.is_some() {
-        // One soft shade behind all of it keeps the text readable on bright pictures.
-        let x = left - LEFT;
-        g.glow(
-            rect(x - 900.0, -900.0, 3000.0, 2000.0),
-            BLACK.a(0.72 * alpha),
-        );
-    }
-    if has_clock {
-        let r = rect(CARD.0, CARD.1, CARD.2, CARD.3);
-        g.shadow(r.down(12.0), 36.0, 30, BLACK.a(0.35 * alpha));
-        if let Some(sky) = art.get("sky") {
-            // It carries a transparent pixel on each side, like the tiles.
-            g.image(sky, r.grow(1.0), alpha);
-        }
-        g.text(
-            Style::Clock,
-            r.x + 32.0,
-            r.y + 170.0,
-            Align::Left,
-            clock,
-            WHITE.a(alpha),
-        );
-    }
-    let mut y = TOP;
     if let Some(date) = date {
-        g.text(Style::Title3, left, y, Align::Left, &date, ink);
-        y += 74.0;
+        pen.text(Style::Title3, left, y, Align::Left, &date, INK);
+        y += if clock.is_some() { 62.0 } else { 74.0 };
     }
     let Some(w) = weather else { return };
     let (icon, name) = look(w.code, w.day);
-    g.icon(icon, 48, left + 24.0, y, ink);
+    pen.icon(icon, 48, left + 24.0, y);
     let x = left + 68.0;
-    let used = g.text(
+    let used = pen.text(
         Style::Headline,
         x,
         y,
         Align::Left,
         &degrees(w.temperature),
-        ink,
+        INK,
     );
     let text = format!("{}, {}", w.place, tr(name));
-    g.text(Style::Body, x + used + 20.0, y, Align::Left, &text, soft);
+    pen.text(Style::Body, x + used + 20.0, y, Align::Left, &text, SOFT);
     if mode != "week" {
         return;
     }
-    y += 92.0;
+    let y = y.max(if clock.is_some() { 154.0 } else { 0.0 }) + 92.0;
     for (i, d) in w.days.iter().enumerate() {
-        let x = left + 40.0 + i as f32 * COLUMN;
+        let x = LEFT + 40.0 + i as f32 * COLUMN;
         let name = if i == 0 { "Today" } else { SHORT[d.weekday] };
-        g.text(Style::Caption1, x, y, Align::Center, tr(name), soft);
-        g.icon(look(d.code, true).0, 48, x, y + 54.0, ink);
-        g.text(
-            Style::BodyEm,
-            x,
-            y + 110.0,
-            Align::Center,
-            &degrees(d.high),
-            ink,
-        );
-        g.text(
-            Style::Body,
-            x,
-            y + 148.0,
-            Align::Center,
-            &degrees(d.low),
-            soft,
-        );
+        let center = Align::Center;
+        pen.text(Style::Caption1, x, y, center, tr(name), SOFT);
+        pen.icon(look(d.code, true).0, 48, x, y + 54.0);
+        pen.text(Style::BodyEm, x, y + 110.0, center, &degrees(d.high), INK);
+        pen.text(Style::Body, x, y + 148.0, center, &degrees(d.low), SOFT);
     }
 }
 
@@ -262,21 +232,6 @@ mod tests {
         assert_eq!((w.days.len(), w.days[0].weekday), (1, 2));
         assert_eq!(degrees(w.temperature), "0°");
         assert!(Weather::read(&v(r#"{"place":"Cologne"}"#)).is_none());
-    }
-
-    #[test]
-    fn the_sky_follows_the_weather_or_else_the_hour() {
-        let mut st = State::default();
-        assert_eq!(scene(&st, 12), None);
-        st.prefs.insert("widgetClock".into(), Value::Bool(true));
-        assert_eq!(scene(&st, 12), Some((Scene::Clear, true)));
-        assert_eq!(scene(&st, 23), Some((Scene::Clear, false)));
-        let rain = r#"{"place":"x","temperature":1,"code":63,"day":true}"#;
-        st.weather = Weather::read(&offpixel_json::parse(rain).unwrap());
-        assert_eq!(scene(&st, 23), Some((Scene::Clear, false)), "switched off");
-        st.prefs
-            .insert("widgetWeather".into(), Value::Str("now".into()));
-        assert_eq!(scene(&st, 23), Some((Scene::Rain, true)));
     }
 
     #[test]

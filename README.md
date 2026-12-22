@@ -29,7 +29,7 @@ decoder. When nothing moves, nothing is drawn.
 **What you get**
 
 - Your installed apps in the order you like, five, six or seven in a row. Hold OK to move or remove one.
-- Widgets above the apps, if you want them: date, weather, and a clock with a small sky that follows the weather.
+- Widgets above the apps, if you want them: a large clock, the date and the weather.
 - New apps come from LG's app store, which has a tile of its own. What you install there appears on the Home Screen, with a
   tile made from the app's own logo and colour.
 - Inputs, brightness, night mode and screen off in one small menu next to the clock.

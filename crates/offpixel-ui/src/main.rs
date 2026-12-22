@@ -7,7 +7,7 @@
 //!   gfx, sdl   drawing          home       tiles, pill, drop-down panel
 //!   net        everything async  menu, pages, keyboard   settings
 //!   wall       video wallpapers          main       event loop, screensaver, camera view
-//!   widgets    date and weather
+//!   widgets    clock, date and weather
 
 mod gfx;
 mod home;
@@ -17,7 +17,6 @@ mod menu;
 mod net;
 mod pages;
 mod sdl;
-mod sky;
 mod wall;
 mod widgets;
 
@@ -116,8 +115,6 @@ struct App {
     /// The last question about the weather, when it was asked, and when the last answers came.
     weather_question: String,
     offline_since: Option<Instant>,
-    /// What the sky behind the clock shows.
-    scene: Option<(sky::Scene, bool)>,
     weather_asked: Instant,
     weather_known: Instant,
     weather_got: Instant,
@@ -291,7 +288,6 @@ impl App {
             catalog: ("-".into(), String::new()),
             weather_question: String::new(),
             offline_since: None,
-            scene: None,
             weather_asked: Instant::now(),
             weather_known: Instant::now(),
             weather_got: Instant::now(),
@@ -976,14 +972,6 @@ impl App {
         if offline != self.st.offline {
             self.st.offline = offline;
             self.dirty = true;
-        }
-        let scene = widgets::scene(&self.st, local_time().map_or(12, |t| t.hour));
-        if scene != self.scene {
-            self.scene = scene;
-            if let Some((scene, day)) = scene {
-                self.net
-                    .picture("art:sky", move || Some(sky::paint(scene, day)));
-            }
         }
         let minutes: f32 = self.st.pref("saverMinutes", "5").parse().unwrap_or(5.0);
         let idle = self.last_input.elapsed().as_secs_f32() >= minutes * 60.0;

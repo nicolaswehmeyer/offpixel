@@ -918,7 +918,7 @@ impl Page {
                 pref("shelves", true, "Row Background").hint("The dark glass behind each row."),
             ],
             Page::Widgets => vec![
-                pref("widgetClock", false, "Clock").hint("A large clock with a sky that follows the weather."),
+                pref("widgetClock", false, "Clock").hint("A large clock beside date and weather."),
                 pref("widgetDate", false, "Date"),
                 local("widgetWeather", "off", "Weather", &[("off", "Off"), ("now", "Current"), ("week", "Forecast")]).hint(
                     match st.weather_error.as_str() {
