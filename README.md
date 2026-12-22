@@ -7,164 +7,158 @@
 
 <p align="center"><b>Unleash your LG OLED TV.</b><br>A beautiful, ad-free home screen, native in Rust.</p>
 
-![The home screen: one row of apps on a dark background, clock and settings in the corner](docs/images/home.jpg)
+<p align="center">
+  <a href="../../releases/latest">Download for Mac</a> ·
+  <a href="#will-it-work-on-my-tv">Supported TVs</a> ·
+  <a href="docs/personal.md">Make it yours</a> ·
+  <a href="docs/recovery.md">If something goes wrong</a>
+</p>
 
-**LG's home screen takes 124 MB of the TV's memory. Offpixel takes 12.**
+![Offpixel on an LG C1: clock, date and weather above two rows of apps, with the Earth moving behind them](docs/images/home.jpg)
 
-Offpixel replaces the home screen of LG webOS TVs. Everything that runs on the TV is native Rust: no browser, no web view,
-no framework in between. The interface is drawn straight on the GPU with OpenGL ES, and video goes to the TV's own 4K hardware
-decoder. When nothing moves, nothing is drawn.
+An LG OLED has a wonderful panel and a home screen full of promotions. Offpixel replaces that home screen. You turn the TV on
+and see your apps.
+
+It is a small native program and not a web page like most TV launchers. It draws with OpenGL ES, leaves video to the TV's own
+4K decoder, and does nothing at all while nothing on the screen moves.
 
 | On the same TV | LG's home screen | Offpixel |
 |---|---|---|
 | Memory | 124 MB | 12 MB |
-| Processor, with a 4K video behind the apps | has no video background | 0.4 % of one core |
 | Promotions and recommendations | on the first screen | none |
-| Account, telemetry | LG account, usage data | none |
+| Account and usage data | asks you for both | none |
 
-<sub>OLED C1, webOS 6.5.3, five minutes after a restart. [How this was measured](docs/lg-services.md#measuring).</sub>
+<sub>Memory on an OLED C1 with webOS 6.5.3, five minutes after a restart, Offpixel with a 4K video behind the apps.
+[How this was measured](docs/lg-services.md#measuring).</sub>
 
-![Settings, page Picture](docs/images/settings.jpg)
+## A look around
 
-**What you get**
+| | |
+|---|---|
+| ![Clock, weather and apps in front of the Moon](docs/images/moon.jpg) | ![Five large tiles in a row, without widgets, above the Namib desert](docs/images/large.jpg) |
+| Clock, date and weather stand right on the picture. | Or switch all of that off and make the apps larger. |
+| ![The settings page for the picture](docs/images/settings.jpg) | ![The screensaver, showing the Sun](docs/images/screensaver.jpg) |
+| The settings you need, without digging through LG's menus. | The same videos are the screensaver. |
 
-- Your installed apps in the order you like, five, six or seven in a row. Hold OK to move or remove one.
-- Widgets above the apps, if you want them: a large clock, the date and the weather.
-- New apps come from LG's app store, which has a tile of its own. What you install there appears on the Home Screen, with a
-  tile made from the app's own logo and colour.
-- Inputs, brightness, night mode and screen off in one small menu next to the clock.
-- Picture, sound, network and system settings in one place, including the ones LG hides several levels deep.
-- A QR code on the TV lets guests join your Wi-Fi.
-- AirPlay and Miracast can be turned on and off, and the TV renamed, without opening LG's settings.
-- A night mode that dims and warms the picture at sunset or at fixed times.
-- Six 4K wallpaper videos of the Earth, the Moon and the Sun, behind the apps and as screensaver. Your own videos and photos work too.
-- Network cameras as tiles, if you have any.
-- Switches for LG services you do not use. Everything stays on until you turn it off.
+The videos are made from NASA footage and come with Offpixel if you want them. Your own videos and photos work too.
 
-The interface is available in English, German, French and Spanish. It follows the TV, or you choose under Settings, General, Language.
+## What it can do
+
+**Home screen.** Put your apps in any order, five, six or seven in a row. Apps you install from LG's store show up by
+themselves, on a tile made from their own logo and colour. A camera in your network can have a tile as well.
+
+**Picture and sound.** Brightness, picture mode, contrast, sound output and most of what LG spreads over its menus. Night mode dims
+and warms the picture at sunset, or at the times you set.
+
+**Sharing.** Switch AirPlay and Miracast on or off and give the TV a name. Guests join your Wi-Fi by scanning a code on
+the screen.
+
+**LG's services.** ThinQ, AI analysis, Alexa and a few others can be switched off if you do not use them. Until you do, everything
+stays as it is.
+
+**Updates.** The TV can update itself from this page when you ask it to. If a new version does not start, the old one comes back.
+
+The interface speaks English, German, French and Spanish.
 
 ## Will it work on my TV?
 
-Offpixel needs root, which means full access to the TV. LG does not offer that, so the installer opens the TV through a
-gap in LG's software. That gap is open on many TVs and closed on some.
+Offpixel needs full access to the TV, usually called root. LG does not offer that, so the installer uses a gap in LG's
+software to get it. On many TVs that gap is still open, on some it has been closed.
 
-| webOS | Marketing name | State |
+| webOS | TVs from | State |
 |---|---|---|
-| 6 | webOS 6.0 (2021) | Developed and tested on an OLED C1 with 6.5.3 |
-| 5, 7, 8, 9 | 2020, webOS 22, 23, 24 | Should work, not confirmed yet |
-| 10 and newer | webOS 25 and later | Closed by LG in updates since about 10 October 2026, may work on older firmware |
+| 6 | 2021 | Developed and tested on an OLED C1 |
+| 5, 7, 8, 9 | 2020, 2022 to 2024 | Should work, nobody has confirmed it yet |
+| 10 and newer | 2025 and later | LG closed the gap in updates from October 2026. Older firmware may still work |
 | 4 and older | up to 2019 | Not supported |
 
-If you try it on a TV that is not confirmed yet, please [tell us how it went](../../issues/new/choose).
-
-**So far one TV has been tested,** with every step from rooting to removal. Rooting itself is done by
-[SlopBro](https://github.com/throwaway96/slopbro), whose author reports success on webOS 4 to 11.
+**One TV has been tested so far,** from the first step to removing everything again. If you try another model, please
+[write down how it went](../../issues/new/choose), also if it did not work. That helps more than anything else right now.
 
 ## Install
 
-You need a Mac with macOS 12 or newer, in the same network as the TV.
+You need a Mac with macOS 12 or newer in the same network as the TV.
 
 1. Download **Offpixel.dmg** from the [latest release](../../releases/latest) and drag the app to Applications.
-2. Open it. macOS asks whether it may use the local network; it needs that to reach the TV.
-3. Press **Patch**. Read what will be downloaded, and agree.
-4. The TV asks twice: accept the connection, and later choose *Reboot now*.
+2. Open it and let it use the local network when macOS asks. Otherwise it cannot find the TV.
+3. Press **Patch** and read what it is going to download.
+4. Watch the TV. It asks you twice, first to accept the connection and later to restart.
 
-A few minutes later the TV starts with Offpixel. There is also a [command line version](docs/building.md).
+After a few minutes the TV starts with Offpixel. If you prefer a terminal, there is a [command line version](docs/building.md#without-the-mac-app).
 
-![The Mac app with the Patch button](docs/images/app.png)
+<p align="center"><img src="docs/images/app.png" alt="The Mac app, ready to patch a TV" width="720"></p>
+
+To go back, open the app and choose **Remove from TV**. The TV restarts with LG's home screen, as it was before.
+
+### Before you start
+
+- Do this with your own TV only. It may cost you the warranty.
+- LG's updates would remove Offpixel, so the installer blocks them unless you say otherwise. You then miss LG's security fixes too.
+  Keep the TV in a network you trust.
+- Never install LG's Developer Mode app on a rooted TV. It can delete everything Offpixel needs at the next start.
+- LG's system partition is never written to, and the test TV has survived a lot. Still, nobody can promise that yours will.
 
 ## How it works
 
-The app does nothing that you could not do by hand. These are the steps:
-
-| Step | What happens | Who does it |
+| Step | What happens | Done by |
 |---|---|---|
-| Find | Looks for LG's control port in your network and asks for the webOS version | Offpixel |
-| Download | Fetches SlopBro, and Python if your Mac has none, and compares checksums | Offpixel, after you agreed |
-| Open | Gets root through a known gap and installs the Homebrew Channel, which keeps the TV open | SlopBro |
-| Secure | Puts a key on the TV that only your Mac has, then closes the open telnet shell | Offpixel |
-| Copy | Copies Offpixel, 1.3 MB, to two folders | Offpixel |
+| Find | Looks for the TV in your network and asks for its webOS version | Offpixel |
+| Download | Fetches the tools listed below and compares their checksums | Offpixel |
+| Open | Gets root and installs the Homebrew Channel, which keeps it | SlopBro |
+| Secure | Stores a key on the TV that only your Mac has, and closes the open telnet access | Offpixel |
+| Copy | Copies Offpixel to the TV, about 1.4 MB | Offpixel |
 | Start | Restarts the TV | Offpixel |
 
-A TV that is rooted already skips the first half.
+If your TV is rooted already, the first half is skipped.
 
-**On the TV** Offpixel lives in `/media/developer/apps` and `/var/lib/webosbrew`, where homebrew belongs. LG's system
-partition is not changed. A small program takes the place of LG's home screen each time the TV starts, by covering
-one file in memory. [docs/home-screen.md](docs/home-screen.md) has the details, and what turned out not to work.
+On the TV, Offpixel lives where homebrew belongs, in `/media/developer/apps` and `/var/lib/webosbrew`. Each time the TV starts, it
+covers LG's home program with its own, in memory only. Take the hook away and LG's home screen is back.
+[docs/home-screen.md](docs/home-screen.md) explains this in detail, including what did not work.
 
-**On your network** the TV talks to nobody because of Offpixel, except to cameras and videos you add yourself, to
-GitHub when you press **Check for Updates**, and to
-[Open-Meteo](https://open-meteo.com) if you turn on the weather. Unless you choose a city, [GeoJS](https://www.geojs.io) is asked
-which one your internet address belongs to. To tell you when the internet is gone, the TV asks your own router's DNS server once a
-minute while the home screen is in front. There is no
-telemetry. The Mac app asks GitHub for a newer version when it opens. The control service on the TV listens to the TV
-itself only and refuses requests from web pages.
+### What it downloads
 
-### Software by others
+None of this is part of the repository. The app shows you the list first, fetches everything from its authors, and stops if a checksum
+is wrong.
 
-These packages are not part of this repository. The app shows them before it downloads anything, takes them from
-their authors, and stops if a checksum does not match.
-
-| Package | Purpose | Licence |
+| Package | What for | Licence |
 |---|---|---|
-| [SlopBro](https://github.com/throwaway96/slopbro) 0.1.0 by throwaway96 | Opens the TV | AGPL-3.0 |
-| [Homebrew Channel](https://github.com/webosbrew/webos-homebrew-channel) 0.7.3 by webosbrew | Keeps it open, starts Offpixel. Downloaded by the TV | MIT |
-| [Earth, Moon and Sun](docs/personal.md#wallpapers), made from NASA footage | Video wallpapers, optional | Public domain |
-| [Python](https://github.com/astral-sh/python-build-standalone) 3.13 | Runs SlopBro on Macs without Python | PSF-2.0 |
+| [SlopBro](https://github.com/throwaway96/slopbro) by throwaway96 | Opens the TV | AGPL-3.0 |
+| [Homebrew Channel](https://github.com/webosbrew/webos-homebrew-channel) by webosbrew | Keeps it open and starts Offpixel | MIT |
+| [Python](https://github.com/astral-sh/python-build-standalone) | Runs SlopBro, if your Mac has no Python | PSF-2.0 |
+| [Earth, Moon and Sun](docs/personal.md#wallpapers) | The videos, optional | Public domain |
 
-Offpixel stands on the work of these people. If it is useful to you, consider supporting them.
+Without SlopBro and the Homebrew Channel there would be no Offpixel. If you like it, think of their authors first.
 
-## Updates
+### What leaves your TV
 
-When the app opens, it looks at two things: whether there is a newer release here, and which version is on your TV.
+There is no telemetry and no account. These are all the connections Offpixel makes:
 
-1. If there is a newer release, **Get version ...** appears at the top. One click downloads it, checks that it is signed by
-   the same developer and notarized by Apple, and starts it.
-2. If your TV has an older version than the app, the button says **Update**. That takes a few seconds and keeps your
-   settings.
+- **GitHub**, when you press *Check for Updates* on the TV, and each time the Mac app opens.
+- **[Open-Meteo](https://open-meteo.com)**, every half hour while the home screen is in front, if you turned on the weather.
+- **[GeoJS](https://www.geojs.io)**, to find out which city you are in, if you turned on the weather and did not choose a place.
+- **Your own router**, once a minute while the home screen is in front, to notice when the internet is gone.
+- **Your cameras and your video server**, if you entered any.
 
-You can also update on the TV, without the Mac: Settings, System, **Software Update**. The TV downloads the new version from
-the release page, checks its signature and restarts Offpixel. If the new version does not come up, the one before returns.
-
-Nothing is installed without your click.
-
-## Going back
-
-Open the app and choose **Remove from TV**. The TV restarts with LG's software and starts
-with live TV or the last input; the Home key opens LG's home screen again. The Homebrew Channel stays until you
-remove it in its own settings. If the TV ever starts without a usable screen, see [docs/recovery.md](docs/recovery.md).
-
-## Good to know
-
-- **Do this with your own TV only.** Changing the software may cost you the warranty.
-- **LG updates remove root.** The installer blocks them unless you uncheck that box. Without them you also miss LG's
-  security fixes, so keep the TV in a network you trust.
-- **Do not install LG's Developer Mode app** on a rooted TV. It can delete homebrew at the next start.
-- **Rooting carries a risk.** Everything here avoids the system partition, and the test TV survived a lot, but nobody can
-  promise that yours will.
+The service behind the settings menu can only be reached from the TV itself and turns web pages away.
 
 ## Make it yours
 
-After the installation you have SSH access to your TV, with a key that only your Mac holds:
+After the installation you can log in to your TV over SSH, with a key that only your Mac has:
 
 ```sh
 ssh -i ~/Library/Application\ Support/Offpixel/id_ed25519 root@<tv>
 ```
 
-Change the code, by hand or with a coding agent, and put it on the TV in seconds:
+You can change wallpapers, tiles, the startup logo and more without touching the code. [docs/personal.md](docs/personal.md) shows how.
+If you do want to change the code, alone or with a coding agent, this builds it and puts it on the TV:
 
 ```sh
 tv/deploy.sh <tv> ~/Library/Application\ Support/Offpixel/id_ed25519
 ```
 
-Tiles, videos, the startup logo and even the control service can be replaced without touching the code, see
-[docs/personal.md](docs/personal.md). Be careful with commands you do not understand: root can break a TV, no matter who
-typed them. [docs/recovery.md](docs/recovery.md) is worth reading first.
+Read [docs/recovery.md](docs/recovery.md) first and be careful with commands you do not understand. Root can break a TV.
 
-You may pass on your own version under the terms of the [licence](LICENSE). Please give it a name of its own, so that nobody
-mistakes it for this one.
-
-## Build it yourself
+## Build it
 
 ```sh
 git clone https://github.com/nicolaswehmeyer/offpixel && cd offpixel
@@ -173,27 +167,33 @@ build/package.sh      # what runs on the TV
 build/app.sh          # the Mac app
 ```
 
-[docs/building.md](docs/building.md) lists what you need, [CONTRIBUTING.md](CONTRIBUTING.md) how to help.
+[docs/building.md](docs/building.md) lists what you need and [CONTRIBUTING.md](CONTRIBUTING.md) what to keep in mind.
 
-| Folder | Content |
+| Folder | What is in it |
 |---|---|
-| `crates/offpixel-ui` | The home screen: SDL2 and OpenGL ES, tiles, menu, settings, screensaver |
-| `crates/offpixeld` | The daemon behind it: starts apps, plays video, handles the Home key |
-| `crates/offpixel-control` | The control service behind the settings menu |
-| `crates/offpixel-install`, `crates/offpixel-ssap` | Finding the TV and installing, LG's network protocol |
-| `crates/offpixel-json` | A small JSON parser |
-| `app` | The Mac app, a Tauri window around `offpixel-install` |
-| `tv` | Boot hooks, installation and removal on the TV |
-| `docs` | How things work, and what was learned the hard way |
+| `crates/offpixel-ui` | The home screen |
+| `crates/offpixeld` | The daemon that starts apps, plays video and answers the Home key |
+| `crates/offpixel-control` | The service behind the settings |
+| `crates/offpixel-install` | Finding, opening and installing, also as a command line program |
+| `crates/offpixel-ssap`, `crates/offpixel-json` | LG's network protocol and a small JSON parser |
+| `app` | The Mac app, a [Tauri](https://tauri.app) window around `offpixel-install` |
+| `tv` | What runs on the TV when it starts, when you install and when you remove |
+
+## Other projects
+
+Offpixel tries to stay small. If you miss something, one of these may suit you better:
+[Luma](https://github.com/ecklf/lg-luma) has widgets you can write yourself and runs on many more models, and
+[Glasshouse](https://github.com/rorygallagher2024/glasshouse) lets you control and inspect the whole TV from a browser.
 
 ## Legal
 
-**Offpixel is a private hobby project. It is not commercial: nobody earns anything with it, and there is no support to rely on.
-You use it at your own risk.** Please read the [disclaimer](DISCLAIMER.md) before you change your TV.
+Offpixel is a private hobby project. Nobody earns money with it, there is no support to rely on, and you use it at your own risk.
+Please read the [disclaimer](DISCLAIMER.md) before you change your TV. Whether you may root a device you own depends on where you live.
 
-Offpixel is licensed under [Apache-2.0](LICENSE). Its interface font is Hanken Grotesk, under the SIL Open Font License.
+The code is under [Apache-2.0](LICENSE). You may pass on your own version, but please give it another name. The interface font is Hanken
+Grotesk and the icons are Material Icons by Google; both are free to use, see [docs/building.md](docs/building.md#fonts-and-icons).
+Weather data comes from Open-Meteo under CC BY 4.0.
 
-This project is not affiliated with or endorsed by LG Electronics. LG, webOS and all app names and logos belong to
-their owners; the logos in the pictures are drawn from the apps installed on the TV and are not part of this repository.
-Offpixel contains no LG software and no firmware. It does not touch copy protection, and streaming apps run
-unchanged. Whether you may root a device you own depends on where you live. Please check before you do.
+LG Electronics has nothing to do with this project. LG, webOS and the names and logos of the apps belong to their owners. The logos in
+the pictures come from the apps installed on the TV and are not part of this repository. Offpixel contains no LG software and does not
+touch copy protection. Streaming apps run unchanged.

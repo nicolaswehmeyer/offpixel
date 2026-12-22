@@ -2,7 +2,7 @@
   "id": "org.webosbrew.offpixel",
   "title": "Offpixel",
   "vendor": "Offpixel",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "type": "native",
   "main": "offpixel-ui",
   "icon": "icon.png",

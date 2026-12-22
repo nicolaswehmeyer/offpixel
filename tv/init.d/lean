@@ -78,7 +78,8 @@ if [ $state = off ]; then
     end '^/usr/sbin/[i]connectivity'
     end '[c]om.webos.service.homeconnect'
     # Alexa runs in a jail of its own and is started late, more than once.
-    ( for wait in 1 90 300 900; do sleep $wait; end '[a]mazon-alexa-adapter'; done ) >/dev/null 2>&1 &
+    end '[a]mazon-alexa-adapter'
+    [ -z "$LEAN_NOW" ] || ( for wait in 90 300 900; do sleep $wait; end '[a]mazon-alexa-adapter'; done ) >/dev/null 2>&1 &
 fi
 
 group ai;        units $state nn-proxy
@@ -98,5 +99,5 @@ group homekit;   units $state homekit; cover $state /usr/sbin/homekit
 [ $state = on ] || end '^/usr/sbin/[h]omekit'
 
 # The Homebrew Channel's helper is only needed while that app is open; it comes back on demand.
-( sleep 60; end '^org.webosbrew.[h]bchannel.service' ) >/dev/null 2>&1 &
+[ -z "$LEAN_NOW" ] || ( sleep 60; end '^org.webosbrew.[h]bchannel.service' ) >/dev/null 2>&1 &
 exit 0

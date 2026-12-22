@@ -22,6 +22,9 @@ A `launch` of the running native app makes SAM kill and restart it (~2.3 s). Rai
 (`SDL_RaiseWindow` and re-entering fullscreen) takes ~0.8 s and keeps the process. The daemon only launches
 when the UI is gone or did not come forward within 1.2 s.
 
+A window only comes forward once it has content. The UI stops drawing while an app covers it, so a UI that was started behind an
+app has to draw anyway until it has been in front once. Otherwise it waits for the screen and the screen waits for it.
+
 ## Loading screens
 The grey picture with a spinner came from webOS: on every launch the compositor covers the screen with the
 app's `splashBackground`, or `splash_default_2k.png`, which has the spinner painted into it. `launch` accepts
