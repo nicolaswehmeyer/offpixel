@@ -20,6 +20,7 @@ struct Place {
     region: String,
     latitude: f64,
     longitude: f64,
+    population: f64,
 }
 
 /// `<c|f> <language> [<place>]`, the place as `name|latitude|longitude`, as a mere name, or missing for the city we
@@ -121,6 +122,7 @@ fn chosen(text: &str) -> Option<Place> {
         region: String::new(),
         latitude,
         longitude,
+        population: 0.0,
     })
 }
 
@@ -139,7 +141,8 @@ fn here(language: &str) -> Result<Place, &'static str> {
     let place = named(&found.name, language, "10")
         .unwrap_or_default()
         .into_iter()
-        .find(near)
+        .filter(near)
+        .max_by(|a, b| a.population.total_cmp(&b.population))
         .unwrap_or(found);
     *LAST.lock().unwrap() = Some((Instant::now(), language.into(), place.clone()));
     Ok(place)
@@ -152,6 +155,7 @@ fn city(v: &Value) -> Option<Place> {
         region: String::new(),
         latitude: text("latitude")?.parse().ok()?,
         longitude: text("longitude")?.parse().ok()?,
+        population: 0.0,
     })
 }
 
@@ -176,9 +180,15 @@ fn places(found: &Value) -> Vec<Place> {
             region: region.join(", "),
             latitude: r.get("latitude")?.as_f64()?,
             longitude: r.get("longitude")?.as_f64()?,
+            population: r.get("population").and_then(Value::as_f64).unwrap_or(0.0),
         })
     };
-    results.iter().filter_map(place).collect()
+    // Airports, lakes and mountains have names too.
+    let lived_in = |r: &&Value| {
+        let kind = r.get("feature_code").and_then(Value::as_str);
+        kind.is_none_or(|k| k.starts_with("PPL"))
+    };
+    results.iter().filter(lived_in).filter_map(place).collect()
 }
 
 /// One line with what the widget shows: `days` holds date, code, highest and lowest temperature.
@@ -258,7 +268,8 @@ mod tests {
             r#"{"results":[
             {"name":"Paris","latitude":48.85,"longitude":2.35,"admin1":"Île-de-France","country":"France"},
             {"name":"Paris","latitude":33.66,"longitude":-95.55,"admin1":"Texas","country":"United States"},
-            {"name":"Monaco","latitude":43.7,"longitude":7.4,"country":"Monaco"},{"name":"nowhere"}]}"#,
+            {"name":"Monaco","latitude":43.7,"longitude":7.4,"country":"Monaco"},{"name":"nowhere"},
+            {"name":"Paris Orly","latitude":48.7,"longitude":2.36,"feature_code":"AIRP"}]}"#,
         ));
         let regions: Vec<&str> = found.iter().map(|p| p.region.as_str()).collect();
         assert_eq!(
