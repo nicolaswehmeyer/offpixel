@@ -10,7 +10,7 @@ target/
 # Pictures and fonts that belong to others; for one's own TV only
 /crates/oxo-gl/assets/tiles/
 /crates/oxo-gl/assets/fonts/local/
-/crates/oxo-gl/assets/aerials/
+/wallpapers/
 /app/src-tauri/target/
 /app/src-tauri/gen/
 

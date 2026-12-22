@@ -9,7 +9,23 @@ Settings, Home Screen, Cameras, Add Camera. Enter the address of the camera's st
 
 ## Videos behind the apps
 
-Put videos on any web server in your network, together with a `catalog.json`, and enter its address under Settings, Home
+The Mac app copies videos to the TV: choose **Wallpapers**.
+
+- **Add Earth, Moon and Sun** fetches six calm 4K videos made from NASA footage, about 220 MB.
+- **Add a video** takes any MP4 or MOV with H.264 or HEVC. A video that ends the way it begins looks best, because it is
+  repeated. Up to 4K, and without sound: it stays silent anyway.
+
+200 MB always stay free for apps. The videos survive updates of Oxolight and go when you remove it. Without the app,
+`oxo-install` does the same: `wallpapers`, `add-pack`, `add-video` and `remove-video`.
+
+The six videos are "Earth, Moon and Sun", courtesy of NASA: the Earth filmed from the International Space Station
+(Johnson Space Center), the Moon's Apennines by the [Scientific Visualization Studio](https://svs.gsfc.nasa.gov/4655),
+and the corona by the [Solar Dynamics Observatory](https://svs.gsfc.nasa.gov/12034). NASA material is in the public domain.
+NASA does not endorse this project.
+
+### From a server
+
+If you have many, put them on any web server in your network, together with a `catalog.json`, and enter its address under Settings, Home
 Screen, Video Source. It has to start with `http://`.
 
 ```json

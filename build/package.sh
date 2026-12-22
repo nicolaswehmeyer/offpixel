@@ -1,6 +1,10 @@
 #!/bin/sh
 # Builds everything that runs on the TV into dist/oxolight-tv.tar.gz.
-# Needs Docker and a Rust toolchain from rustup with both musl targets (see build/README.md).
+#
+#   RELEASE_KEY  the project's minisign key; with it the package is signed for its version, and TVs accept it as an
+#                update. Needs `cargo install rsign2 --version 0.6.4`.
+#
+# Needs Docker and a Rust toolchain from rustup with both musl targets (see docs/building.md).
 set -e
 cd "$(dirname "$0")/.."
 tools/set-version.sh
@@ -31,4 +35,10 @@ case "$(tar --version)" in
     *) as_root="--no-xattrs --uid 0 --gid 0" ;;
 esac
 COPYFILE_DISABLE=1 tar -C "$stage" $as_root -czf dist/oxolight-tv.tar.gz oxolight
-ls -l dist/oxolight-tv.tar.gz
+rm -f dist/oxolight-tv.tar.gz.minisig
+if [ -n "$RELEASE_KEY" ]; then
+    version=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' tv/app/appinfo.json)
+    PATH="$HOME/.cargo/bin:$PATH" rsign sign -W -s "$RELEASE_KEY" -x dist/oxolight-tv.tar.gz.minisig \
+        -t "oxolight $version" dist/oxolight-tv.tar.gz
+fi
+ls -l dist/oxolight-tv.tar.gz*

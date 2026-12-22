@@ -1,15 +1,21 @@
 //! Command line version of the installer, for those who prefer a terminal to the Mac app.
 
-use oxo_install::{data_dir, find, inspect, packages, Access, Event, Installer, Options};
+use oxo_install::wallpapers::Own;
+use oxo_install::{data_dir, find, inspect, packages, Access, Event, Installer, Options, Tv};
 use std::io::Write;
 use std::net::Ipv4Addr;
-use std::process::ExitCode;
+use std::path::Path;
+use std::process::{Command, ExitCode};
 
 const USAGE: &str = "usage:
   oxo-install find                    TVs on this network
   oxo-install status <ip>             how far a TV is
   oxo-install install <ip> <package>  install oxolight-tv.tar.gz, rooting the TV first if needed
   oxo-install logo <ip> [picture.png] show this picture at startup, or the Oxolight logo again
+  oxo-install wallpapers <ip>         list the videos on the TV
+  oxo-install add-pack <ip>           fetch six videos made from NASA footage and add them
+  oxo-install add-video <ip> <video.mp4> <first-frame.jpg>
+  oxo-install remove-video <ip> <id>
   oxo-install uninstall <ip>          bring LG's home screen back";
 
 fn main() -> ExitCode {
@@ -27,9 +33,7 @@ fn main() -> ExitCode {
                 Ok(())
             }
         }
-        ["status", ip] => address(ip)
-            .and_then(|ip| inspect(ip, &data_dir()))
-            .map(|tv| println!("{tv:#?}")),
+        ["status", ip] => tv(ip).map(|tv| println!("{tv:#?}")),
         ["install", ip, package] => address(ip).and_then(|ip| install(ip, package)),
         ["logo", ip, ref png @ ..] if png.len() < 2 => address(ip).and_then(|ip| {
             let png = png.first().map(std::fs::read).transpose();
@@ -37,10 +41,18 @@ fn main() -> ExitCode {
             let tv = inspect(ip, &data_dir())?;
             installer("").startup_logo(&tv, png.as_deref())
         }),
-        ["uninstall", ip] => address(ip).and_then(|ip| {
-            let tv = inspect(ip, &data_dir())?;
-            installer("").uninstall(&tv)
+        ["wallpapers", ip] => tv(ip).and_then(|tv| {
+            let stored = installer("").wallpapers(&tv)?;
+            for clip in &stored.clips {
+                println!("{}  {}", clip.id, clip.name);
+            }
+            println!("{} MB free", stored.free_mb);
+            Ok(())
         }),
+        ["add-pack", ip] => tv(ip).and_then(|tv| installer("").add_pack(&tv)),
+        ["add-video", ip, video, still] => tv(ip).and_then(|tv| add_video(&tv, video, still)),
+        ["remove-video", ip, id] => tv(ip).and_then(|tv| installer("").remove_wallpaper(&tv, id)),
+        ["uninstall", ip] => tv(ip).and_then(|tv| installer("").uninstall(&tv)),
         _ => Err(USAGE.into()),
     };
     match done {
@@ -56,6 +68,42 @@ fn address(ip: &str) -> Result<Ipv4Addr, String> {
     ip.parse().map_err(|_| format!("not an address: {ip}"))
 }
 
+fn tv(ip: &str) -> Result<Tv, String> {
+    inspect(address(ip)?, &data_dir())
+}
+
+fn add_video(tv: &Tv, video: &str, still: &str) -> Result<(), String> {
+    let video = Path::new(video);
+    let name = video.file_stem().unwrap_or_default().to_string_lossy();
+    installer("").add_own(
+        tv,
+        &Own {
+            name: &name,
+            video,
+            still: &scaled(still, 1920, 1080)?,
+            thumb: &scaled(still, 570, 320)?,
+        },
+    )
+}
+
+/// A JPEG of this size, made by macOS.
+fn scaled(picture: &str, width: u32, height: u32) -> Result<Vec<u8>, String> {
+    let out = std::env::temp_dir().join(format!("oxolight-{}.jpg", std::process::id()));
+    let (w, h) = (width.to_string(), height.to_string());
+    let done = Command::new("/usr/bin/sips")
+        .args(["-s", "format", "jpeg", "-z", &h, &w, picture, "--out"])
+        .arg(&out)
+        .output()
+        .map_err(|e| e.to_string())?;
+    let bytes = std::fs::read(&out).map_err(|_| format!("cannot read {picture}"));
+    let _ = std::fs::remove_file(&out);
+    if done.status.success() {
+        bytes
+    } else {
+        Err(format!("cannot read {picture}"))
+    }
+}
+
 fn installer(package: &str) -> Installer<'static> {
     Installer {
         dir: data_dir(),
@@ -65,6 +113,7 @@ fn installer(package: &str) -> Installer<'static> {
             Event::Ask("") => {}
             Event::Ask(text) => println!(">> {text}"),
             Event::Log(line) => println!("   {line}"),
+            Event::Progress(p) => eprint!("\r   {p} %{}", if p == 100 { "\n" } else { "" }),
         },
     }
 }

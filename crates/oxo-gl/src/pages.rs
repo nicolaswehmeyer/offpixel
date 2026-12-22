@@ -10,6 +10,39 @@ use std::collections::HashMap;
 
 pub type Choices = Vec<(String, String)>;
 
+/// How far an update of Oxolight is, as the daemon reports it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum Update {
+    #[default]
+    Unknown,
+    Checking,
+    None,
+    Available(String),
+    Downloading(f32),
+    Installing,
+    Failed(&'static str),
+}
+
+impl Update {
+    /// From a line of the daemon, without the leading `update`.
+    pub fn read(line: &str) -> Option<Update> {
+        let (what, arg) = line.split_once(' ').unwrap_or((line, ""));
+        Some(match what {
+            "none" => Update::None,
+            "available" => Update::Available(arg.into()),
+            "progress" => Update::Downloading(arg.parse().unwrap_or(0.0)),
+            "installing" => Update::Installing,
+            "error" => Update::Failed(match arg {
+                "offline" => "No internet connection.",
+                "signature" => "The download could not be verified and was discarded.",
+                "storage" => "Not enough storage.",
+                _ => "The download failed. Try again later.",
+            }),
+            _ => return None,
+        })
+    }
+}
+
 /// Everything the pages show.
 #[derive(Default)]
 pub struct State {
@@ -20,6 +53,7 @@ pub struct State {
     /// Launcher preferences.
     pub prefs: HashMap<String, Value>,
     pub clips: Vec<Clip>,
+    pub update: Update,
     /// Text typed into a form, by field key.
     pub form: HashMap<&'static str, String>,
     /// One-off results shown in a row, by row label.
@@ -172,6 +206,7 @@ pub enum Page {
     ManageCameras,
     Camera(Option<String>),
     Services,
+    Update,
     Apps,
     /// Check-marked list for the select row with this index on the page below.
     Pick(String, usize),
@@ -236,6 +271,8 @@ pub enum Do {
     Confirm(String),
     Leave(String),
     Reload,
+    /// Look for a new version of Oxolight, or install it.
+    Update(bool),
     StartSaver,
     Restart,
     Night(bool),
@@ -371,6 +408,7 @@ impl Page {
             Page::Camera(None) => "New Camera",
             Page::Camera(Some(id)) => return st.form.get("name").unwrap_or(id).clone(),
             Page::Services => "LG Services",
+            Page::Update => "Software Update",
             Page::Apps => "Running Apps",
             Page::Pick(label, _) => return label.clone(),
             _ => "",
@@ -412,6 +450,7 @@ impl Page {
             Page::Clips | Page::Tiles => Icon::Launcher,
             Page::ManageCameras | Page::Camera(_) => Icon::Cameras,
             Page::Services => Icon::Homebrew,
+            Page::Update => Icon::System,
             Page::Apps => Icon::System,
             _ => Icon::Gear,
         }
@@ -781,7 +820,7 @@ impl Page {
                     pref("shuffle", false, "Shuffle").hint("Plays videos in random order."),
                     local("speed", "1", "Playback Speed", &speeds).hint("If videos stutter, choose Normal."),
                     Row::new("Video Source", Show::Field(st.pref("catalog", "")), Do::EditPref("catalog"))
-                        .hint("Address of a catalog.json on your own server."),
+                        .hint("Address of a catalog.json on your own server. Leave empty to use the videos stored on the TV."),
                     open("Cameras", Page::ManageCameras).hint("Watch network cameras from the Home Screen."),
                     act("Restart Home Screen", Do::Restart).hint("Apps keep running."),
                 ]
@@ -867,9 +906,31 @@ impl Page {
                     info("Firmware", firmware),
                     info("Serial Number", st.text(p, &["serialNumber"])),
                     info("Oxolight", Some(env!("CARGO_PKG_VERSION").into())),
+                    open("Software Update", Page::Update).hint("Update Oxolight."),
                     open("Running Apps", Page::Apps).hint("Shows apps running in the background. Press OK to close one."),
                     act("Open LG Settings", Do::Call("/action?name=openLgSettings".into())).hint("All other TV settings."),
                 ]
+            }
+            Page::Update => {
+                let mut rows = vec![info("Current Version", Some(env!("CARGO_PKG_VERSION").into()))];
+                rows.push(match &st.update {
+                    Update::Unknown | Update::None => act("Check for Updates", Do::Update(false)).hint(if st.update == Update::None {
+                        "Oxolight is up to date."
+                    } else {
+                        "Asks GitHub for the latest version."
+                    }),
+                    Update::Checking => info("Checking for Updates …", Some(String::new())),
+                    Update::Available(v) => Row::new(
+                        fill("Install Version {}", &[v]),
+                        Show::More(String::new()),
+                        Do::Update(true),
+                    )
+                    .hint("Downloads the update and restarts Oxolight. This takes a few seconds, and your settings are kept."),
+                    Update::Downloading(p) => meter(tr("Downloading").into(), f64::from(*p), format!("{p:.0} %"), 0),
+                    Update::Installing => info("Installing …", Some(String::new())).hint("Oxolight restarts in a moment. Do not turn off the TV."),
+                    Update::Failed(why) => act("Try Again", Do::Update(false)).hint(*why),
+                });
+                rows
             }
             Page::Apps => {
                 let mut rows: Vec<Row> = st
@@ -960,6 +1021,7 @@ pub fn all() -> Vec<Page> {
         ManageCameras,
         Camera(None),
         Services,
+        Page::Update,
         Apps,
     ]
 }

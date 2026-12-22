@@ -6,7 +6,7 @@
 //!
 //!   gfx, sdl   drawing          home       tiles, pill, drop-down panel
 //!   net        everything async  menu, pages, keyboard   settings
-//!   wall       aerials          main       event loop, screensaver, camera view
+//!   wall       video wallpapers          main       event loop, screensaver, camera view
 
 mod gfx;
 mod home;
@@ -101,13 +101,15 @@ fn decode(ev: &[u8; 64]) -> Option<Input> {
 
 struct App {
     base: String,
+    /// Videos and stills for the background.
+    wallpapers: String,
     /// Where the last known preferences and apps are kept, so the first frame is right.
     cache: String,
     /// Every app and camera that can have a tile.
     apps: Vec<home::App>,
     icons: Icons,
-    /// Address of the video catalogue in use.
-    catalog: String,
+    /// The video catalogue in use: its address, and a stamp that changes when its content does.
+    catalog: (String, String),
     net: Net,
     st: State,
     wall: wall::Wall,
@@ -260,7 +262,7 @@ impl App {
         }
         let now = Instant::now();
         let mut app = App {
-            wall: wall::Wall::new(net.clone(), &base, &gfx.window),
+            wall: wall::Wall::new(net.clone(), &format!("{dir}/wallpapers"), &gfx.window),
             home: home::Home::new(net.clone()),
             menu: menu::Menu::new(net.clone()),
             start: Some(Start {
@@ -273,7 +275,8 @@ impl App {
             cache,
             apps: Vec::new(),
             icons: Icons::new(format!("{dir}/icons")),
-            catalog: "-".into(),
+            catalog: ("-".into(), String::new()),
+            wallpapers: format!("{dir}/wallpapers"),
             net,
             st,
             art: HashMap::new(),
@@ -315,7 +318,7 @@ impl App {
             return;
         }
         // With videos the start waits for the first picture, without them only for the apps.
-        self.ready |= self.st.pref("catalog", "").is_empty();
+        self.ready |= self.st.pref("catalog", "").is_empty() && self.own_catalog().is_none();
         for app in apps.iter().filter(|a| !self.apps.contains(a)) {
             self.load_art(app);
         }
@@ -529,14 +532,14 @@ impl App {
                 self.dirty = true;
             }
             Msg::Catalog(v, live) => {
-                let url = self.catalog.clone();
+                let url = self.catalog.0.clone();
                 let known = self.wall.clips().len();
                 self.wall.set_catalog(&v, &url);
                 self.applied.clear();
                 self.apply_prefs();
                 if !live || self.wall.clips().len() != known {
                     for c in self.wall.clips() {
-                        let path = format!("{}/aerials/{}-thumb.jpg", self.base, c.id);
+                        let path = format!("{}/{}-thumb.jpg", self.wallpapers, c.id);
                         self.net.picture(&format!("art:{}", c.id), move || {
                             Image::load(&path).map(|i| i.round(40.0))
                         });
@@ -614,6 +617,23 @@ impl App {
                 self.raise |= rest == "com.webos.app.home";
                 self.regain();
             }
+            "update" => match rest.split_once(' ') {
+                Some((what @ ("done" | "failed"), version)) => {
+                    let text = if what == "done" {
+                        "Oxolight was updated to version {}"
+                    } else {
+                        "Version {} did not start. The previous version was restored."
+                    };
+                    self.serve(Some(Request::Toast(fill(text, &[version]))));
+                }
+                _ => {
+                    if let Some(update) = pages::Update::read(rest) {
+                        self.st.update = update;
+                        self.menu.refresh(&self.st);
+                        self.dirty = true;
+                    }
+                }
+            },
             "power" => {
                 self.awake = rest == "Active";
                 self.last_input = Instant::now();
@@ -666,12 +686,22 @@ impl App {
         if text == self.applied {
             return;
         }
-        let catalog = self.st.pref("catalog", "");
+        // A server of the user's own, or what is stored on the TV.
+        let server = self.st.pref("catalog", "");
+        let own = || self.own_catalog().unwrap_or_default();
+        let catalog = (
+            if server.is_empty() {
+                own()
+            } else {
+                server.clone()
+            },
+            self.st.pref("wallpapers", ""),
+        );
         if catalog != self.catalog {
-            self.catalog = catalog.clone();
+            self.catalog = catalog;
             self.net.catalog(
-                format!("{}/aerials/catalog.json", self.base),
-                Some(catalog).filter(|c| !c.is_empty()),
+                format!("{}/catalog.json", self.wallpapers),
+                Some(server).filter(|c| !c.is_empty()),
             );
         }
         lang::choose(&self.st.pref("language", "auto"));
@@ -700,6 +730,14 @@ impl App {
         self.remember(&text);
         self.applied = text;
         self.dirty = true;
+    }
+
+    /// Address of the videos stored on the TV, if there are any.
+    fn own_catalog(&self) -> Option<String> {
+        let path = format!("{}/catalog.json", self.wallpapers);
+        std::path::Path::new(&path)
+            .exists()
+            .then(|| format!("file://{path}"))
     }
 
     fn remember(&self, prefs: &str) {

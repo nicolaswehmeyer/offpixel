@@ -26,4 +26,4 @@ LG, webOS and all other names and logos belong to their owners and are used only
 with. Oxolight contains no software or firmware by LG and does not circumvent copy protection.
 
 **Your data.** Oxolight collects nothing. When the Mac app opens, it asks GitHub for the latest version; GitHub sees your IP
-address, as with every website. What you enter, such as camera addresses, stays on your TV.
+address, as with every website. The TV does the same when you check for updates there. What you enter, such as camera addresses, stays on your TV.

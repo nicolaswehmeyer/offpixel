@@ -40,6 +40,18 @@ pub const HOMEBREW_CHANNEL: Package = Package {
     sha256: None,
 };
 
+/// Our own, but too large for the app.
+pub const WALLPAPERS: Package = Package {
+    name: "Earth, Moon and Sun",
+    version: "1",
+    author: "NASA",
+    licence: "public domain",
+    purpose: "Six video wallpapers in 4K",
+    home: "https://github.com/nicolaswehmeyer/oxolight/blob/main/docs/personal.md",
+    url: "https://github.com/nicolaswehmeyer/oxolight/releases/download/wallpapers-1/earth-moon-sun.tar",
+    sha256: Some("4f17873c3e75570539054c5fc2b2023da756f616a6cd8a5f19f36cd00525ea31"),
+};
+
 #[cfg(target_arch = "aarch64")]
 const PYTHON_BUILD: (&str, &str) = (
     "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.13.18%2B20261215-aarch64-apple-darwin-install_only_stripped.tar.gz",
@@ -91,7 +103,7 @@ pub fn needed() -> Vec<Package> {
 }
 
 /// Fetch a package into `dir`, or reuse an earlier download that still matches.
-fn fetch(package: &Package, dir: &Path) -> Result<PathBuf, String> {
+pub(crate) fn fetch(package: &Package, dir: &Path) -> Result<PathBuf, String> {
     let sha256 = package.sha256.ok_or("nothing to fetch")?;
     let file = dir.join(sha256);
     if checksum(&file).as_deref() == Some(sha256) {
@@ -162,7 +174,7 @@ mod tests {
 
     #[test]
     fn downloads_are_pinned_and_encrypted() {
-        for p in [SLOPBRO, PYTHON] {
+        for p in [SLOPBRO, PYTHON, WALLPAPERS] {
             assert!(p.url.starts_with("https://github.com/"));
             assert_eq!(p.sha256.unwrap().len(), 64);
         }

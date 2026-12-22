@@ -10,12 +10,14 @@
 //! character set and passed as a process argument, never through a shell.
 //!
 //! UI to daemon: `launch <app>`, `screenoff`, `video load|live <url> <window>`,
-//!               `video play|pause|stop`, `video rate <r>`
+//!               `video play|pause|stop`, `video rate <r>`, `update check|install`
 //! Daemon to UI: `home`, `fg <app>`, `power <state>`, `video ready <ms>`, `video time <ms>`, `video end`,
-//!               `video error <why>`
+//!               `video error <why>`, `update none|installing`, `update available <version>`,
+//!               `update progress <percent>`, `update error <why>`, `update done|failed <version>`
 
 mod luna;
 mod player;
+mod update;
 
 use player::Player;
 use std::io::{BufRead, BufReader, Write};
@@ -194,10 +196,16 @@ fn bring_up(link: &Link) {
 fn serve(ui: UnixStream, link: Link, player: Player) {
     let Ok(reader) = ui.try_clone() else { return };
     let serial = link.attach(ui);
+    if let Ok(result) = std::fs::read_to_string(update::RESULT) {
+        // Left by the installer that has just replaced us both.
+        link.send(&format!("update {}", result.trim()));
+        let _ = std::fs::remove_file(update::RESULT);
+    }
     for line in BufReader::new(reader).lines().map_while(Result::ok) {
         let mut words = line.split(' ');
         match (words.next(), words.next(), words.next(), words.next()) {
             (Some("launch"), Some(id), None, _) => launch(id),
+            (Some("update"), Some(what), None, _) => update::handle(what, &link),
             (Some("screenoff"), None, _, _) => {
                 luna::call(
                     "luna://com.webos.service.tvpower/power/turnOffScreen",

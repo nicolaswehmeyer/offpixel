@@ -29,15 +29,24 @@ build/app.sh                # dist/Oxolight.dmg, contains the package above
 
 ```sh
 tools/set-version.sh 0.3.0
-build/package.sh
+RELEASE_KEY=... build/package.sh
 SIGN_AS="Developer ID Application: ..." NOTARY_PROFILE=... build/app.sh
-gh release create v0.3.0 dist/Oxolight.dmg dist/oxolight-tv.tar.gz
+gh release create v0.3.0 dist/Oxolight.dmg dist/oxolight-tv.tar.gz dist/oxolight-tv.tar.gz.minisig
 ```
+
+A TV fetches `oxolight-tv.tar.gz` and its `.minisig` when somebody presses **Check for Updates**. It accepts them only if
+they were signed with the key whose public half is in `crates/oxo-launchd/src/update.rs`, for exactly the version of the
+release. Without that key you can still build and install everything; to let your own TVs update from your own releases,
+make a pair with `rsign generate` and change the key and the address there.
 
 Installed apps look for `Oxolight.dmg` in the latest release, so the name has to stay. They accept only an app with the same
 identifier and developer team, see `app/src-tauri/src/update.rs`. To try an update before publishing it, build the older
 app with `OXO_RELEASES=http://127.0.0.1:8000`, and serve `/latest` as a redirect to `/tag/v0.3.0`, and
-`/download/v0.3.0/Oxolight.dmg`.
+`/download/v0.3.0/Oxolight.dmg`. The same variable works for `build/package.sh` and the update on the TV.
+
+The video wallpapers are a release of their own, `wallpapers-1`, because they rarely change. It must never be the latest
+release (`gh release create --latest=false`), or nobody finds updates any more. `build/wallpapers.py` makes them; the
+checksum is in `crates/oxo-install/src/packages.rs`.
 
 ## Working on a TV that is rooted already
 

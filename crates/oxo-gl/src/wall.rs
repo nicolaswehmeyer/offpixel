@@ -1,4 +1,4 @@
-//! The moving background: Apple-style aerials, one after the other, shared by the home screen and the
+//! The moving background: video wallpapers, one after the other, shared by the home screen and the
 //! screensaver.
 //!
 //! The clips play on the hardware video plane below our surface. There is only one such plane, so two
@@ -271,7 +271,7 @@ impl Wall {
             return;
         }
         self.asked = clip.id.clone();
-        let local = format!("{}/aerials/{}.jpg", self.base, clip.id);
+        let local = format!("{}/{}.jpg", self.base, clip.id);
         self.net.picture(&format!("still:{}", clip.id), move || {
             Image::load(&local).or_else(|| {
                 // A clip newer than our bundle: fetch its still once.

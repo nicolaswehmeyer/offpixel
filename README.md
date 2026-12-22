@@ -5,7 +5,7 @@
   </picture>
 </p>
 
-<p align="center">A home screen for LG OLED TVs that shows your apps and nothing else.</p>
+<p align="center"><b>Unleash your LG OLED TV - beautiful, commercial/adware-free &amp; Rust-native</b></p>
 
 ![The home screen: one row of apps on a dark background, clock and settings in the corner](docs/images/home.jpg)
 
@@ -33,7 +33,8 @@ decoder. When nothing moves, nothing is drawn.
 - Inputs, brightness, night mode and screen off in one small menu next to the clock.
 - Picture, sound, network and system settings in one place, including the ones LG hides several levels deep.
 - A night mode that dims and warms the picture at sunset or at fixed times.
-- Network cameras as tiles, and your own videos as moving background and screensaver, if you want them.
+- Six 4K wallpaper videos of the Earth, the Moon and the Sun, behind the apps and as screensaver. Your own videos work too.
+- Network cameras as tiles, if you have any.
 - Switches for LG services you do not use. Everything stays on until you turn it off.
 
 The interface is available in English and German. It follows the TV, or you choose under Settings, General, Language.
@@ -87,7 +88,8 @@ A TV that is rooted already skips the first half.
 partition is not changed. A small program takes the place of LG's home screen each time the TV starts, by covering
 one file in memory. [docs/home-screen.md](docs/home-screen.md) has the details, and what turned out not to work.
 
-**On your network** the TV talks to nobody because of Oxolight, except to cameras and videos you add yourself. There is no
+**On your network** the TV talks to nobody because of Oxolight, except to cameras and videos you add yourself, and to
+GitHub when you press **Check for Updates**. There is no
 telemetry. The Mac app asks GitHub for a newer version when it opens. The control service on the TV listens to the TV
 itself only and refuses requests from web pages.
 
@@ -100,6 +102,7 @@ their authors, and stops if a checksum does not match.
 |---|---|---|
 | [SlopBro](https://github.com/throwaway96/slopbro) 0.1.0 by throwaway96 | Opens the TV | AGPL-3.0 |
 | [Homebrew Channel](https://github.com/webosbrew/webos-homebrew-channel) 0.7.3 by webosbrew | Keeps it open, starts Oxolight. Downloaded by the TV | MIT |
+| [Earth, Moon and Sun](docs/personal.md#videos-behind-the-apps), made from NASA footage | Video wallpapers, optional | Public domain |
 | [Python](https://github.com/astral-sh/python-build-standalone) 3.13 | Runs SlopBro on Macs without Python | PSF-2.0 |
 
 Oxolight stands on the work of these people. If it is useful to you, consider supporting them.
@@ -113,7 +116,10 @@ When the app opens, it looks at two things: whether there is a newer release her
 2. If your TV has an older version than the app, the button says **Update**. That takes a few seconds and keeps your
    settings.
 
-Nothing is installed without your click, and the TV never updates itself.
+You can also update on the TV, without the Mac: Settings, System, **Software Update**. The TV downloads the new version from
+the release page, checks its signature and restarts Oxolight. If the new version does not come up, the one before returns.
+
+Nothing is installed without your click.
 
 ## Going back
 
@@ -129,6 +135,27 @@ remove it in its own settings. If the TV ever starts without a usable screen, se
 - **Do not install LG's Developer Mode app** on a rooted TV. It can delete homebrew at the next start.
 - **Rooting carries a risk.** Everything here avoids the system partition, and the test TV survived a lot, but nobody can
   promise that yours will.
+
+## Make it yours
+
+After the installation you have SSH access to your TV, with a key that only your Mac holds:
+
+```sh
+ssh -i ~/Library/Application\ Support/Oxolight/id_ed25519 root@<tv>
+```
+
+Change the code, by hand or with a coding agent, and put it on the TV in seconds:
+
+```sh
+tv/deploy.sh <tv> ~/Library/Application\ Support/Oxolight/id_ed25519
+```
+
+Tiles, videos, the startup logo and even the control service can be replaced without touching the code, see
+[docs/personal.md](docs/personal.md). Be careful with commands you do not understand: root can break a TV, no matter who
+typed them. [docs/recovery.md](docs/recovery.md) is worth reading first.
+
+You may pass on your own version under the terms of the [licence](LICENSE). Please give it a name of its own, so that nobody
+mistakes it for this one.
 
 ## Build it yourself
 

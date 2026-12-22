@@ -2,6 +2,7 @@
 
 mod update;
 
+use oxo_install::wallpapers::Own;
 use oxo_install::{data_dir, find, inspect, packages, support, Access, Event, Installer, Options};
 use serde::Serialize;
 use std::net::Ipv4Addr;
@@ -46,6 +47,7 @@ enum Progress {
     Step(String),
     Ask(&'static str),
     Log(String),
+    Percent(u32),
 }
 
 /// Everything here waits for the network, so it runs beside the window's thread.
@@ -120,6 +122,7 @@ fn with_installer<T>(
             Event::Step(step) => Progress::Step(format!("{step:?}")),
             Event::Ask(text) => Progress::Ask(text),
             Event::Log(line) => Progress::Log(line),
+            Event::Progress(percent) => Progress::Percent(percent),
         };
         let _ = app.emit("progress", progress);
     };
@@ -163,6 +166,108 @@ async fn remove(app: AppHandle, ip: Ipv4Addr) -> Result<(), String> {
             let tv = inspect(ip, &installer.dir)?;
             installer.uninstall(&tv)
         })
+    })
+    .await
+}
+
+#[derive(Serialize)]
+struct Clip {
+    id: String,
+    name: String,
+}
+
+#[derive(Serialize)]
+struct Wallpapers {
+    clips: Vec<Clip>,
+    free_mb: u64,
+}
+
+#[tauri::command]
+async fn wallpapers(app: AppHandle, ip: Ipv4Addr) -> Result<Wallpapers, String> {
+    beside(move || {
+        with_installer(&app, |installer| {
+            let stored = installer.wallpapers(&inspect(ip, &installer.dir)?)?;
+            let clips = stored.clips.into_iter();
+            Ok(Wallpapers {
+                clips: clips
+                    .map(|c| Clip {
+                        id: c.id,
+                        name: c.name,
+                    })
+                    .collect(),
+                free_mb: stored.free_mb,
+            })
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+async fn add_wallpaper_pack(app: AppHandle, ip: Ipv4Addr) -> Result<(), String> {
+    beside(move || {
+        with_installer(&app, |installer| {
+            installer.add_pack(&inspect(ip, &installer.dir)?)
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+async fn remove_wallpaper(app: AppHandle, ip: Ipv4Addr, id: String) -> Result<(), String> {
+    beside(move || {
+        with_installer(&app, |installer| {
+            installer.remove_wallpaper(&inspect(ip, &installer.dir)?, &id)
+        })
+    })
+    .await
+}
+
+/// The video chosen in the window arrives here in pieces: raw bytes, with their place in a header.
+fn upload() -> PathBuf {
+    data_dir().join("upload.mp4")
+}
+
+#[tauri::command]
+async fn wallpaper_piece(request: tauri::ipc::Request<'_>) -> Result<(), String> {
+    let first = request.headers().get("first").is_some_and(|v| v == "1");
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("raw bytes expected".into());
+    };
+    let bytes = bytes.clone();
+    beside(move || {
+        let _ = std::fs::create_dir_all(data_dir());
+        let mut options = std::fs::OpenOptions::new();
+        options
+            .create(true)
+            .write(true)
+            .append(!first)
+            .truncate(first);
+        let mut file = options.open(upload()).map_err(|e| e.to_string())?;
+        std::io::Write::write_all(&mut file, &bytes).map_err(|e| e.to_string())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn add_wallpaper(
+    app: AppHandle,
+    ip: Ipv4Addr,
+    name: String,
+    still: Vec<u8>,
+    thumb: Vec<u8>,
+) -> Result<(), String> {
+    beside(move || {
+        let done = with_installer(&app, |installer| {
+            let own = Own {
+                name: &name,
+                video: &upload(),
+                still: &still,
+                thumb: &thumb,
+            };
+            installer.add_own(&inspect(ip, &installer.dir)?, &own)
+        });
+        let _ = std::fs::remove_file(upload());
+        done
     })
     .await
 }
@@ -224,6 +329,11 @@ fn main() {
             patch,
             remove,
             startup_logo,
+            wallpapers,
+            add_wallpaper_pack,
+            add_wallpaper,
+            wallpaper_piece,
+            remove_wallpaper,
             app_version,
             newer_version,
             update_app,

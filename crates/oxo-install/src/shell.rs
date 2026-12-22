@@ -88,6 +88,53 @@ impl Ssh {
         finish(self.command().arg(command).stdin(input))
     }
 
+    /// The same for large files, reporting percent as it goes.
+    pub fn send_slowly(
+        &self,
+        command: &str,
+        file: &Path,
+        progress: &dyn Fn(u32),
+    ) -> Result<(), String> {
+        let mut input =
+            std::fs::File::open(file).map_err(|e| format!("{}: {e}", file.display()))?;
+        let size = input.metadata().map_err(|e| e.to_string())?.len().max(1);
+        let mut child = self
+            .command()
+            .arg(command)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|e| e.to_string())?;
+        let mut pipe = child.stdin.take().expect("piped");
+        let (mut buf, mut done, mut told) = (vec![0u8; 256 * 1024], 0u64, 101);
+        loop {
+            let n = input.read(&mut buf).map_err(|e| e.to_string())?;
+            // A failed write means that the other side has given up; its message says why.
+            if n == 0 || pipe.write_all(&buf[..n]).is_err() {
+                break;
+            }
+            done += n as u64;
+            let percent = (done * 100 / size) as u32;
+            if percent != told {
+                told = percent;
+                progress(percent);
+            }
+        }
+        drop(pipe);
+        let out = child.wait_with_output().map_err(|e| e.to_string())?;
+        if out.status.success() {
+            Ok(())
+        } else {
+            let why = String::from_utf8_lossy(&out.stderr).trim().to_owned();
+            Err(if why.is_empty() {
+                "The connection to the TV was lost.".into()
+            } else {
+                why
+            })
+        }
+    }
+
     /// Ask webOS. `luna-send` stays silent without a terminal.
     pub fn luna(&self, uri: &str, payload: &str) -> Result<String, String> {
         let ask = format!("luna-send -n 1 -w 5000 '{uri}' '{payload}'");

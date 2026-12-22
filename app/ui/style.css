@@ -154,8 +154,11 @@ menu { display: flex; justify-content: end; gap: 8px; padding: 24px 0 0; }
 .solid { background: #fff; color: #000; }
 .solid:disabled { opacity: .3; }
 
-#chooser { width: 440px; }
-#tvs { list-style: none; padding: 0; margin: 16px 0; }
+#chooser, #wallpapers { width: 480px; }
+.soft { color: var(--soft); margin-top: 4px; }
+#clips { max-height: 260px; overflow: auto; }
+#clips li { display: flex; justify-content: space-between; border-top: 1px solid var(--line); padding: 10px 6px 10px 0; }
+#tvs, #clips { list-style: none; padding: 0; margin: 16px 0; }
 #tvs button { display: flex; justify-content: space-between; width: 100%; }
 #tvs span { color: var(--soft); }
 .field { display: block; color: var(--soft); }

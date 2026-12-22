@@ -148,15 +148,15 @@ impl Ssap {
     }
 }
 
-/// Minimal JSON string quoting for the few values we send (ids, uris, keys).
-fn quote(s: &str) -> String {
+/// A JSON string literal.
+pub fn quote(s: &str) -> String {
     let mut out = String::with_capacity(s.len() + 2);
     out.push('"');
     for c in s.chars() {
         match c {
             '"' => out.push_str("\\\""),
             '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
             _ => out.push(c),
         }
     }

@@ -122,6 +122,7 @@ function ready() {
     offer("Remove from TV", remove);
   } else if (tv.installed) {
     show("done", "Your TV is up to date", `Oxolight ${tv.installed} is on it.`);
+    offer("Wallpapers", openWallpapers);
     offer("Startup logo", () => $("logo-file").click());
     offer("Install again", askConsent);
     offer("Remove from TV", remove);
@@ -171,6 +172,8 @@ async function askConsent() {
       ? "The new version is copied over and starts right away. Your settings stay."
       : "Your TV is open already. Oxolight is copied over, then the TV restarts. LG's system files stay as they are.";
   $("agree-row").hidden = !stock;
+  $("pack-row").hidden = Boolean(tv.installed);
+  $("pack").checked = !tv.installed;
   $("own").checked = $("agree").checked = false;
   $("right").replaceChildren(stock ? packageList(packages) : changeList());
   updateGo();
@@ -225,6 +228,11 @@ async function work(command, args) {
   document.body.style.setProperty("--apart", "216px");
   try {
     await invoke(command, args);
+    if ($("pack").checked && !$("pack-row").hidden) {
+      show("working", "Adding wallpapers", "Oxolight is running already. You can use the TV.");
+      document.body.style.setProperty("--apart", "116px");
+      await invoke("add_wallpaper_pack", { ip: tv.ip }).catch((e) => log(`wallpapers: ${e}`));
+    }
     show("done", "Your TV runs Oxolight", "Press Home on the remote whenever you want to get back to it.");
     tv = await invoke("look_at", { ip: tv.ip }).catch(() => tv);
     facts();
@@ -250,6 +258,10 @@ async function remove() {
 
 listen("progress", ({ payload: { kind, text } }) => {
   if (kind === "log") return log(text);
+  if (kind === "percent") {
+    $("message").textContent = `Copying to the TV, ${text} %`;
+    return;
+  }
   if (kind === "ask") {
     $("message").textContent = text;
     return;
@@ -282,6 +294,94 @@ $("logo-file").onchange = async () => {
     $("message").textContent = String(e);
   }
 };
+
+// ---- wallpapers ------------------------------------------------------------------------------------
+
+async function openWallpapers() {
+  $("message").textContent = "Looking at the TV";
+  try {
+    const { clips, free_mb: free } = await invoke("wallpapers", { ip: tv.ip });
+    $("message").textContent = "";
+    $("wallpapers-space").textContent = `Behind your apps and as screensaver. ${free} MB free on the TV.`;
+    $("add-pack").hidden = clips.some((c) => c.id === "blue-planet");
+    $("clips").replaceChildren(...clips.map((clip) => {
+      const li = document.createElement("li");
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "link";
+      button.textContent = "Remove";
+      button.onclick = () => change("Removing", "remove_wallpaper", { ip: tv.ip, id: clip.id });
+      li.append(clip.name, button);
+      return li;
+    }));
+    $("wallpapers").showModal();
+  } catch (e) {
+    $("message").textContent = String(e);
+  }
+}
+
+/** Do something with the wallpapers while the main window shows how far it is. */
+async function change(headline, command, args, before = async () => {}) {
+  $("wallpapers").close();
+  show("working", headline);
+  try {
+    await before();
+    await invoke(command, args);
+    ready();
+    await openWallpapers();
+  } catch (e) {
+    log(`failed: ${e}`);
+    ready();
+    $("message").textContent = String(e);
+  }
+}
+
+$("add-pack").onclick = () => change("Adding wallpapers", "add_wallpaper_pack", { ip: tv.ip });
+$("add-video").onclick = () => $("video-file").click();
+$("video-file").onchange = async () => {
+  const [file] = $("video-file").files;
+  $("video-file").value = "";
+  if (!file) return;
+  const args = { ip: tv.ip, name: file.name.replace(/\.[^.]+$/, "") };
+  await change("Adding your video", "add_wallpaper", args, async () => {
+    const [still, thumb] = await firstFrame(file, [[1920, 1080], [570, 320]]);
+    Object.assign(args, { still, thumb });
+    const PIECE = 4 << 20;
+    for (let at = 0; at < file.size; at += PIECE) {
+      const piece = new Uint8Array(await file.slice(at, at + PIECE).arrayBuffer());
+      await invoke("wallpaper_piece", piece, { headers: { first: at === 0 ? "1" : "0" } });
+      $("message").textContent = `Preparing, ${Math.round(100 * at / file.size)} %`;
+    }
+  });
+};
+
+/** The first frame of a video as JPEGs, on black where the shape differs. The TV shows it until the video runs. */
+async function firstFrame(file, sizes) {
+  const video = document.createElement("video");
+  video.muted = true;
+  video.preload = "auto";
+  video.src = URL.createObjectURL(file);
+  try {
+    await new Promise((done, fail) => {
+      video.onloadeddata = done;
+      video.onerror = () => fail("This video cannot be read. MP4 or MOV with H.264 or HEVC work.");
+    });
+    video.currentTime = 0.001;
+    await new Promise((done) => { video.onseeked = done; });
+    return await Promise.all(sizes.map(async ([w, h]) => {
+      const canvas = Object.assign(document.createElement("canvas"), { width: w, height: h });
+      const scale = Math.min(w / video.videoWidth, h / video.videoHeight);
+      const [vw, vh] = [video.videoWidth * scale, video.videoHeight * scale];
+      const paint = canvas.getContext("2d");
+      paint.fillRect(0, 0, w, h);
+      paint.drawImage(video, (w - vw) / 2, (h - vh) / 2, vw, vh);
+      const blob = await new Promise((done) => canvas.toBlob(done, "image/jpeg", 0.88));
+      return Array.from(new Uint8Array(await blob.arrayBuffer()));
+    }));
+  } finally {
+    URL.revokeObjectURL(video.src);
+  }
+}
 
 // ---- updates ---------------------------------------------------------------------------------------
 

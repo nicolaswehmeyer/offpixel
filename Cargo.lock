@@ -107,6 +107,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
+name = "minisign-verify"
+version = "0.2.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "22f9645cb765ea72b8111f36c522475d2daa0d22c957a9826437e97534bc4e9e"
+
+[[package]]
 name = "native-tls"
 version = "0.2.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -174,33 +180,35 @@ dependencies = [
 
 [[package]]
 name = "oxo-gl"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "oxo-json",
 ]
 
 [[package]]
 name = "oxo-install"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
+ "oxo-json",
  "oxo-ssap",
 ]
 
 [[package]]
 name = "oxo-json"
-version = "0.2.0"
+version = "0.3.0"
 
 [[package]]
 name = "oxo-launchd"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
+ "minisign-verify",
  "oxo-json",
  "oxo-tvd",
 ]
 
 [[package]]
 name = "oxo-ssap"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "native-tls",
  "oxo-json",
@@ -208,7 +216,7 @@ dependencies = [
 
 [[package]]
 name = "oxo-tvd"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "oxo-json",
 ]

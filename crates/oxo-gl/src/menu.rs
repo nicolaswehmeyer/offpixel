@@ -4,7 +4,7 @@
 use crate::gfx::{rect, rgb, Align, Color, Gfx, Icon, Spring, Style, Tex, BLACK, H, W, WHITE};
 use crate::keyboard::Keyboard;
 use crate::net::{encode, Net};
-use crate::pages::{pick_rows, Do, Page, Row, Show, State, SECTIONS};
+use crate::pages::{pick_rows, Do, Page, Row, Show, State, Update, SECTIONS};
 use crate::sdl::Rect;
 use crate::{json, Key, Request};
 use oxo_json::Value;
@@ -315,6 +315,13 @@ impl Menu {
         out
     }
 
+    /// Something changed that did not come from the service.
+    pub fn refresh(&mut self, st: &State) {
+        if self.is_open() {
+            self.rebuild(st);
+        }
+    }
+
     fn scroll(&mut self) {
         let n = self.rows.len() as f32;
         let level = self.level();
@@ -595,6 +602,17 @@ impl Menu {
                 return Some(Request::Launch(id));
             }
             Do::Reload => self.load(st),
+            Do::Update(install) => {
+                self.net.daemon(if install {
+                    "update install"
+                } else {
+                    "update check"
+                });
+                if !install {
+                    st.update = Update::Checking;
+                }
+                self.rebuild(st);
+            }
             Do::StartSaver => {
                 self.close();
                 return Some(Request::StartSaver);

@@ -446,11 +446,16 @@ impl Gfx {
                 w: W,
                 h: H,
             };
-            // Vertical alpha ramp and a radial glow, both eased so they do not band.
             let ramp = bake(r, 1, 256, |_, y| smooth(y / 256.0));
-            let glow = bake(r, 256, 256, |x, y| {
-                let d = ((x - 128.0).hypot(y - 128.0) / 128.0).min(1.0);
-                (1.0 - d) * (1.0 - d) * (1.0 + 2.0 * d)
+            // Stretched over the whole screen, a dark glow has only a few dozen steps, which show as rings on an
+            // OLED. Noise of one step hides them.
+            const G: i32 = 1024;
+            let glow = bake(r, G, G, |x, y| {
+                let half = G as f32 / 2.0;
+                let d = ((x - half).hypot(y - half) / half).min(1.0);
+                let noise = ((x * 12.9898 + y * 78.233).sin() * 43758.547).fract().abs() - 0.5;
+                let light = (1.0 - d) * (1.0 - d) * (1.0 + 2.0 * d);
+                light + if d < 1.0 { noise * 5.0 / 255.0 } else { 0.0 }
             });
             Ok(Gfx {
                 win,

@@ -3,6 +3,7 @@
 //!   find       TVs on the network and their webOS version
 //!   packages   software by others, fetched from its authors with the user's consent
 //!   shell      SSH and telnet
+//!   wallpapers videos for the background
 //!
 //! What happens depends on how far the TV already is: a stock TV is rooted first (with SlopBro, which installs
 //! the Homebrew Channel), a rooted one gets a key for this computer, and then the package from
@@ -11,6 +12,7 @@
 pub mod find;
 pub mod packages;
 pub mod shell;
+pub mod wallpapers;
 
 use shell::{Login, Ssh, Telnet};
 use std::io::{BufRead, BufReader};
@@ -87,6 +89,8 @@ pub enum Event {
     /// The user has to do something at the TV; empty when done.
     Ask(&'static str),
     Log(String),
+    /// Percent of a long copy.
+    Progress(u32),
 }
 
 pub struct Options {
@@ -211,9 +215,7 @@ impl Installer<'_> {
             &copy,
         )?;
         let _ = std::fs::remove_file(&copy);
-        // The control service keeps the preferences; it takes them as JSON in a string.
-        let set = r#"curl -sf -m 5 -d '{"prefs":"{\"startLogo\":\"own\"}"}' -H 'Content-Type: application/json' http://127.0.0.1:9123/prefs/set"#;
-        ssh.run(set).map(drop)
+        ssh.run(&set_preference("startLogo", "own")).map(drop)
     }
 
     fn root(&self, tv: &Tv) -> Result<(), String> {
@@ -338,6 +340,14 @@ impl Installer<'_> {
     }
 }
 
+/// The command that sets a preference of the home screen, which the control service keeps. It takes them as JSON in a
+/// string. `value` stands in single quotes.
+fn set_preference(key: &str, value: &str) -> String {
+    format!(
+        r#"curl -sf -m 5 -d '{{"prefs":"{{\"{key}\":\"{value}\"}}"}}' -H 'Content-Type: application/json' http://127.0.0.1:9123/prefs/set"#
+    )
+}
+
 /// A PNG of sensible size: width and height stand at fixed places in its header.
 fn check_logo(png: &[u8]) -> Result<(), String> {
     let number = |at: usize| {
@@ -399,6 +409,7 @@ mod tests {
                 Event::Step(step) => println!("== {step:?}"),
                 Event::Ask(text) => println!(">> {text}"),
                 Event::Log(line) => println!("   {line}"),
+                Event::Progress(_) => {}
             },
         };
         let mut tv = inspect(ip, &installer.dir).unwrap();

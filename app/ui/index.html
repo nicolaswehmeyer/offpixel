@@ -60,6 +60,7 @@
         <p id="consent-text"></p>
         <label><input type="checkbox" id="own"> <span>This is my own TV. I do this at my own risk and have read the <button type="button" class="link inline" data-page="https://github.com/nicolaswehmeyer/oxolight/blob/main/DISCLAIMER.md">disclaimer</button>.</span></label>
         <label id="agree-row"><input type="checkbox" id="agree"> <span>Download the packages on the right from their authors and use them under their licences.</span></label>
+        <label id="pack-row"><input type="checkbox" id="pack" checked> <span>Add six 4K video wallpapers made from NASA footage (220 MB).</span></label>
         <label><input type="checkbox" id="block" checked> <span>Block LG's system updates. They would remove Oxolight.</span></label>
       </div>
       <div id="right"></div>
@@ -72,6 +73,21 @@
 </dialog>
 
 <input type="file" id="logo-file" accept="image/png" hidden>
+
+<input type="file" id="video-file" accept="video/mp4,video/quicktime" hidden>
+
+<dialog id="wallpapers">
+  <form method="dialog">
+    <h1>Wallpapers</h1>
+    <p class="soft" id="wallpapers-space"></p>
+    <ul id="clips"></ul>
+    <menu>
+      <button type="button" class="plain" id="add-pack">Add Earth, Moon and Sun</button>
+      <button type="button" class="plain" id="add-video">Add a video</button>
+      <button value="close" class="solid" autofocus>Done</button>
+    </menu>
+  </form>
+</dialog>
 
 <dialog id="chooser">
   <form method="dialog">

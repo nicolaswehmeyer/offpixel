@@ -12,3 +12,4 @@ path = "src/main.rs"
 [dependencies]
 oxo-json = { path = "../oxo-json" }
 oxo-tvd = { path = "../oxo-tvd" }
+minisign-verify = "0.2"
