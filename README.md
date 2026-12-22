@@ -9,9 +9,20 @@
 
 ![The home screen: one row of apps on a dark background, clock and settings in the corner](docs/images/home.jpg)
 
-Oxolight replaces the home screen of LG webOS TVs. It has no ads, no recommendations and no account. It is a
-native program written in Rust, not a web page: on the test TV it uses 12 MB of memory and 0.4 % of one processor
-core while a 4K video runs behind it.
+**LG's home screen takes 124 MB of the TV's memory. Oxolight takes 12.**
+
+Oxolight replaces the home screen of LG webOS TVs. Everything that runs on the TV is native Rust: no browser, no web view,
+no framework in between. The interface is drawn straight on the GPU with OpenGL ES, and video goes to the TV's own 4K hardware
+decoder. When nothing moves, nothing is drawn.
+
+| On the same TV | LG's home screen | Oxolight |
+|---|---|---|
+| Memory | 124 MB | 12 MB |
+| Processor, with a 4K video behind the apps | has no video background | 0.4 % of one core |
+| Promotions and recommendations | on the first screen | none |
+| Account, telemetry | LG account, usage data | none |
+
+<sub>OLED C1, webOS 6.5.3, five minutes after a restart. [How this was measured](docs/lg-services.md#measuring).</sub>
 
 ![Settings, page Picture](docs/images/settings.jpg)
 

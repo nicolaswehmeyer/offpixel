@@ -20,3 +20,19 @@ Findings worth keeping:
 - `nn-proxy` keeps about 5 % of a core busy even with every AI option off.
 - `iconnectivity` crashes in its own clean-up when asked to end, and files a report. It is killed outright.
 - Never offered: AirPlay (its hidden web page holds about 33 MB), voice, USB playback and app updates.
+
+## Measuring
+
+All numbers are from one TV, an OLED C1 with webOS 6.5.3 and 2.6 GB of memory, five minutes after a restart.
+
+Memory is the proportional set size (PSS) of a process plus what it has in swap, read from `/proc/<pid>/smaps`. Shared pages are
+divided among the processes that use them, so the numbers can be added up.
+
+| Process | Memory |
+|---|---|
+| LG's home screen, `com.webos.app.home` | 123.8 MB |
+| Oxolight's home screen, `oxo-gl`, with video background | 11.9 MB |
+| Oxolight's daemon and control service together | 0.7 MB |
+
+LG's home screen stays in memory while other apps run, and so does Oxolight. Processor time is the average over 30 seconds from
+`/proc/<pid>/stat`. LG's home screen needs next to none either when nobody touches it.
