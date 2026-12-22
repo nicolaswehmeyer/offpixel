@@ -24,5 +24,10 @@ cp target/armv7-unknown-linux-musleabi/release/oxo-launchd "$pkg/bin/oxo-launchd
 cp tv/init.d/oxolight tv/init.d/oxohome tv/init.d/lean "$pkg/init.d/"
 cp tv/install.sh tv/uninstall.sh LICENSE "$pkg/"
 chmod 755 "$pkg"/*.sh "$pkg"/init.d/* "$pkg"/bin/* "$pkg/app/oxo-gl"
-COPYFILE_DISABLE=1 tar -C "$stage" --no-xattrs --uid 0 --gid 0 -czf dist/oxolight-tv.tar.gz oxolight
+# The two tars spell "belongs to root" differently.
+case "$(tar --version)" in
+    *GNU*) as_root="--owner=0 --group=0" ;;
+    *) as_root="--no-xattrs --uid 0 --gid 0" ;;
+esac
+COPYFILE_DISABLE=1 tar -C "$stage" $as_root -czf dist/oxolight-tv.tar.gz oxolight
 ls -l dist/oxolight-tv.tar.gz
