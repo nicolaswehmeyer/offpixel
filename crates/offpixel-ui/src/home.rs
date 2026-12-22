@@ -729,6 +729,9 @@ impl Home {
         g.fill(rect(0.0, 0.0, W, H), BLACK.a(0.08));
         g.fade_down(rect(0.0, 260.0, W, H - 260.0), BLACK.a(0.72));
 
+        // Before the tiles, which its shade must not dim.
+        widgets::draw(g, st, crate::local_time(), self.headroom());
+
         // Rows on their way out at the top make room for the clock.
         let shown = |y: f32| ((y - 130.0) / 150.0).clamp(0.0, 1.0);
         let Look {
@@ -794,7 +797,6 @@ impl Home {
                 WHITE.a(name * alpha),
             );
         }
-        widgets::draw(g, st, crate::local_time(), self.headroom());
         self.draw_pill(g, clock);
         self.draw_panel(g, st);
         self.draw_context(g, st);
