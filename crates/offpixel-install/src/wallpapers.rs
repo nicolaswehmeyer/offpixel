@@ -1,5 +1,5 @@
-//! Video wallpapers stored on the TV. They live in the app's folder: `<id>.mp4`, its first frame as `<id>.jpg`,
-//! a small `<id>-thumb.jpg` for the settings menu, and `catalog.json`, which lists them.
+//! Wallpapers stored on the TV. They live in the app's folder: `<id>.mp4`, its first frame as `<id>.jpg`,
+//! or only the latter for a photo, a small `<id>-thumb.jpg` for the settings menu, and `catalog.json`, which lists them.
 
 use crate::packages::{self, Package};
 use crate::shell::Ssh;
@@ -19,6 +19,8 @@ pub struct Clip {
     pub id: String,
     pub name: String,
     pub category: String,
+    /// A picture without a video.
+    pub photo: bool,
 }
 
 pub struct Stored {
@@ -26,10 +28,11 @@ pub struct Stored {
     pub free_mb: u64,
 }
 
-/// A video of the user's own, prepared by the app.
+/// A video or photo of the user's own, prepared by the app.
 pub struct Own<'a> {
     pub name: &'a str,
-    pub video: &'a Path,
+    /// Nothing for a photo.
+    pub video: Option<&'a Path>,
     pub still: &'a [u8],
     pub thumb: &'a [u8],
 }
@@ -65,7 +68,9 @@ impl Installer<'_> {
     pub fn add_own(&self, tv: &Tv, own: &Own) -> Result<(), String> {
         let ssh = self.enter(tv)?;
         let Stored { mut clips, free_mb } = stored(&ssh)?;
-        room_for(own.video, free_mb)?;
+        if let Some(video) = own.video {
+            room_for(video, free_mb)?;
+        }
         let id = new_id(own.name, &clips);
         ssh.run(&format!("mkdir -p {DIR}"))?;
         for (bytes, name) in [
@@ -78,11 +83,14 @@ impl Installer<'_> {
             let _ = std::fs::remove_file(&copy);
         }
         let put = format!("cat > {DIR}/{id}.part && mv {DIR}/{id}.part {DIR}/{id}.mp4");
-        ssh.send_slowly(&put, own.video, &|p| self.progress(p))?;
+        if let Some(video) = own.video {
+            ssh.send_slowly(&put, video, &|p| self.progress(p))?;
+        }
         clips.push(Clip {
             id,
             name: own.name.trim().to_owned(),
             category: String::new(),
+            photo: own.video.is_none(),
         });
         write(&ssh, &self.dir, &clips)
     }
@@ -143,6 +151,7 @@ fn clips(catalog: &str) -> Vec<Clip> {
                 id: text(i, "id"),
                 name: text(i, "name"),
                 category: text(i, "category"),
+                photo: text(i, "file").is_empty(),
             })
             .filter(|c| is_id(&c.id))
             .collect(),
@@ -156,7 +165,12 @@ fn write(ssh: &Ssh, dir: &Path, clips: &[Clip]) -> Result<(), String> {
         .iter()
         .map(|c| {
             let q = offpixel_ssap::quote;
-            let (file, poster) = (format!("{}.mp4", c.id), format!("{}.jpg", c.id));
+            let file = if c.photo {
+                String::new()
+            } else {
+                format!("{}.mp4", c.id)
+            };
+            let poster = format!("{}.jpg", c.id);
             format!(
                 "{{\"id\":{},\"name\":{},\"category\":{},\"file\":{},\"poster\":{}}}",
                 q(&c.id),
@@ -225,6 +239,7 @@ mod tests {
             id: id.into(),
             name: "x".into(),
             category: String::new(),
+            photo: false,
         }
     }
 
@@ -248,8 +263,10 @@ mod tests {
             656
         );
         assert_eq!(free_mb(""), 0);
-        let found = clips(r#"{"items":[{"id":"a","name":"A"},{"id":"../b"}]}"#);
-        assert_eq!(found.len(), 1);
+        let found =
+            clips(r#"{"items":[{"id":"a","name":"A","file":"a.mp4"},{"id":"../b"},{"id":"c"}]}"#);
+        assert_eq!(found.len(), 2);
+        assert!(!found[0].photo && found[1].photo);
         assert!(clips("").is_empty());
     }
 }

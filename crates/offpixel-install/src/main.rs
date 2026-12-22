@@ -15,6 +15,7 @@ const USAGE: &str = "usage:
   offpixel-install wallpapers <ip>         list the videos on the TV
   offpixel-install add-pack <ip>           fetch six videos made from NASA footage and add them
   offpixel-install add-video <ip> <video.mp4> <first-frame.jpg>
+  offpixel-install add-photo <ip> <picture.jpg>      best in 16:9
   offpixel-install remove-video <ip> <id>
   offpixel-install uninstall <ip>          bring LG's home screen back";
 
@@ -50,7 +51,8 @@ fn main() -> ExitCode {
             Ok(())
         }),
         ["add-pack", ip] => tv(ip).and_then(|tv| installer("").add_pack(&tv)),
-        ["add-video", ip, video, still] => tv(ip).and_then(|tv| add_video(&tv, video, still)),
+        ["add-video", ip, video, still] => tv(ip).and_then(|tv| add(&tv, Some(video), still)),
+        ["add-photo", ip, photo] => tv(ip).and_then(|tv| add(&tv, None, photo)),
         ["remove-video", ip, id] => tv(ip).and_then(|tv| installer("").remove_wallpaper(&tv, id)),
         ["uninstall", ip] => tv(ip).and_then(|tv| installer("").uninstall(&tv)),
         _ => Err(USAGE.into()),
@@ -72,9 +74,10 @@ fn tv(ip: &str) -> Result<Tv, String> {
     inspect(address(ip)?, &data_dir())
 }
 
-fn add_video(tv: &Tv, video: &str, still: &str) -> Result<(), String> {
-    let video = Path::new(video);
-    let name = video.file_stem().unwrap_or_default().to_string_lossy();
+fn add(tv: &Tv, video: Option<&str>, still: &str) -> Result<(), String> {
+    let video = video.map(Path::new);
+    let named = video.unwrap_or(Path::new(still));
+    let name = named.file_stem().unwrap_or_default().to_string_lossy();
     installer("").add_own(
         tv,
         &Own {

@@ -4,10 +4,11 @@
 use crate::gfx::{rect, rgb, Align, Color, Gfx, Icon, Spring, Style, Tex, BLACK, H, W, WHITE};
 use crate::keyboard::Keyboard;
 use crate::net::{encode, Net};
-use crate::pages::{pick_rows, Do, Page, Row, Show, State, Update, SECTIONS};
+use crate::pages::{guest_code, pick_rows, Do, Page, Row, Show, State, Update, SECTIONS};
 use crate::sdl::Rect;
 use crate::{json, Key, Request};
 use offpixel_json::Value;
+use qrcodegen::{QrCode, QrCodeEcc};
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
@@ -51,6 +52,38 @@ enum Hit {
     Row(usize),
     Minus(usize),
     Plus(usize),
+}
+
+/// A QR code, black on white with the quiet margin of four modules that readers expect.
+fn draw_code(g: &Gfx, r: Rect, text: &str) {
+    let Ok(code) = QrCode::encode_text(text, QrCodeEcc::Medium) else {
+        return;
+    };
+    g.round(r, 40.0, WHITE);
+    // Whole pixels, or thin lines would show between the modules.
+    let module = (r.w / (code.size() + 8) as f32).floor();
+    let start = ((r.w - module * code.size() as f32) / 2.0).round();
+    for y in 0..code.size() {
+        let mut x = 0;
+        while x < code.size() {
+            let run = (x..code.size())
+                .take_while(|x| code.get_module(*x, y))
+                .count() as i32;
+            if run > 0 {
+                let (dx, dy) = (x as f32 * module, y as f32 * module);
+                g.fill(
+                    rect(
+                        r.x + start + dx,
+                        r.y + start + dy,
+                        run as f32 * module,
+                        module,
+                    ),
+                    BLACK,
+                );
+            }
+            x += run.max(1);
+        }
+    }
 }
 
 /// The field of the keyboard that is neither a preference nor part of a form.
@@ -785,7 +818,7 @@ impl Menu {
             &title,
             WHITE.a(0.62 * self.swap.x),
         );
-        self.draw_tile(g, thumbs);
+        self.draw_tile(g, st, thumbs);
 
         let slide = 40.0 * (1.0 - self.swap.x);
         let scroll = self.stack.last().map_or(0.0, |l| l.scroll.x);
@@ -819,7 +852,7 @@ impl Menu {
     }
 
     /// The large tile: what the page is about, or a preview, with the focused row explained below it.
-    fn draw_tile(&self, g: &Gfx, thumbs: &HashMap<String, Tex>) {
+    fn draw_tile(&self, g: &Gfx, st: &State, thumbs: &HashMap<String, Tex>) {
         let Some(level) = self.stack.last() else {
             return;
         };
@@ -841,6 +874,8 @@ impl Menu {
             let r = rect(TILE.x, TILE.mid() - h / 2.0, TILE.w, h);
             g.shadow(r.down(20.0), 40.0, 48, BLACK.a(0.5));
             g.image(t, r, 1.0);
+        } else if let Some(code) = guest_code(st).filter(|_| level.page == Page::ShareWifi) {
+            draw_code(g, TILE, &code);
         } else {
             g.round(TILE, 128.0, WHITE.a(0.15));
             g.icon(icon, 240, middle, TILE.mid(), WHITE.a(0.88));

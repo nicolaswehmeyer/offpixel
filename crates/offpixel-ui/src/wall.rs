@@ -30,12 +30,15 @@ const LOAD_TIMEOUT: Duration = Duration::from_secs(12);
 const SILENCE: Duration = Duration::from_secs(4);
 /// How long a still stays when there is no video to show.
 const STILL_TIME: Duration = Duration::from_secs(45);
+/// How long a photo stays. Short enough to be kind to an OLED.
+const PHOTO_TIME: Duration = Duration::from_secs(120);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Clip {
     pub id: String,
     pub name: String,
     pub category: String,
+    /// Empty for a photo: then the poster is all there is.
     url: String,
     poster: String,
 }
@@ -125,7 +128,10 @@ impl Wall {
                 id: text(i, "id"),
                 name: text(i, "name"),
                 category: text(i, "category"),
-                url: format!("{root}{}", text(i, "file")),
+                url: match text(i, "file") {
+                    file if file.is_empty() => file,
+                    file => format!("{root}{file}"),
+                },
                 poster: format!("{root}{}", text(i, "poster")),
             })
             .filter(|c| !c.id.is_empty())
@@ -177,6 +183,15 @@ impl Wall {
 
     pub fn clip(&self) -> Option<&Clip> {
         self.order.get(self.at).map(|i| &self.clips[*i])
+    }
+
+    /// A photo with nothing to follow it would burn in as a screensaver.
+    pub fn stands_still(&self) -> bool {
+        self.order.len() < 2 && self.is_photo()
+    }
+
+    fn is_photo(&self) -> bool {
+        self.clip().is_some_and(|c| c.url.is_empty())
     }
 
     /// Exported window the video plane is bound to.
@@ -246,6 +261,11 @@ impl Wall {
     }
 
     fn load(&mut self) {
+        if self.is_photo() {
+            self.net.daemon("video stop"); // the decoder has nothing to do meanwhile
+            self.phase = Phase::Still(Instant::now());
+            return;
+        }
         let url = self.clip().map(|c| c.url.clone()).unwrap_or_default();
         self.phase = if self.allowed && url.contains("://") && !self.window.is_empty() {
             self.net
@@ -391,6 +411,11 @@ impl Wall {
             Phase::Play if self.heard.elapsed() > SILENCE => {
                 self.fade = 1.0;
                 self.load();
+            }
+            Phase::Still(since) if self.is_photo() => {
+                if since.elapsed() > PHOTO_TIME && self.order.len() > 1 {
+                    self.advance();
+                }
             }
             Phase::Still(since) if self.allowed => {
                 if self.tries < RETRIES && since.elapsed() > RETRY {

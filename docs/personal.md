@@ -7,16 +7,17 @@ All of this is optional.
 Settings, Home Screen, Cameras, Add Camera. Enter the address of the camera's stream, usually
 `rtsp://user:password@address/path`. The TV plays it directly. The address stays on the TV.
 
-## Videos behind the apps
+## Wallpapers
 
-The Mac app copies videos to the TV: choose **Wallpapers**.
+The Mac app copies videos and photos to the TV: choose **Wallpapers**.
 
 - **Add Earth, Moon and Sun** fetches six calm 4K videos made from NASA footage, about 220 MB.
-- **Add a video** takes any MP4 or MOV with H.264 or HEVC. A video that ends the way it begins looks best, because it is
-  repeated. Up to 4K, and without sound: it stays silent anyway.
+- **Add your own** takes photos (JPEG, PNG, HEIC) and videos (MP4 or MOV with H.264 or HEVC, up to 4K). A photo fills the
+  screen and gives way to the next picture after two minutes. A video that ends the way it begins looks best, because it
+  is repeated; it plays without sound.
 
 200 MB always stay free for apps. The videos survive updates of Offpixel and go when you remove it. Without the app,
-`offpixel-install` does the same: `wallpapers`, `add-pack`, `add-video` and `remove-video`.
+`offpixel-install` does the same: `wallpapers`, `add-pack`, `add-video`, `add-photo` and `remove-video`.
 
 The six videos are "Earth, Moon and Sun", courtesy of NASA: the Earth filmed from the International Space Station
 (Johnson Space Center), the Moon's Apennines by the [Scientific Visualization Studio](https://svs.gsfc.nasa.gov/4655),

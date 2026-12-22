@@ -310,7 +310,7 @@ async function openWallpapers() {
       button.type = "button";
       button.className = "link";
       button.textContent = "Remove";
-      button.onclick = () => change("Removing", "remove_wallpaper", { ip: tv.ip, id: clip.id });
+      button.onclick = () => change("Removing", () => invoke("remove_wallpaper", { ip: tv.ip, id: clip.id }));
       li.append(clip.name, button);
       return li;
     }));
@@ -321,12 +321,11 @@ async function openWallpapers() {
 }
 
 /** Do something with the wallpapers while the main window shows how far it is. */
-async function change(headline, command, args, before = async () => {}) {
+async function change(headline, work) {
   $("wallpapers").close();
   show("working", headline);
   try {
-    await before();
-    await invoke(command, args);
+    await work();
     ready();
     await openWallpapers();
   } catch (e) {
@@ -336,51 +335,70 @@ async function change(headline, command, args, before = async () => {}) {
   }
 }
 
-$("add-pack").onclick = () => change("Adding wallpapers", "add_wallpaper_pack", { ip: tv.ip });
-$("add-video").onclick = () => $("video-file").click();
-$("video-file").onchange = async () => {
-  const [file] = $("video-file").files;
-  $("video-file").value = "";
-  if (!file) return;
-  const args = { ip: tv.ip, name: file.name.replace(/\.[^.]+$/, "") };
-  await change("Adding your video", "add_wallpaper", args, async () => {
-    const [still, thumb] = await firstFrame(file, [[1920, 1080], [570, 320]]);
-    Object.assign(args, { still, thumb });
-    const PIECE = 4 << 20;
-    for (let at = 0; at < file.size; at += PIECE) {
-      const piece = new Uint8Array(await file.slice(at, at + PIECE).arrayBuffer());
-      await invoke("wallpaper_piece", piece, { headers: { first: at === 0 ? "1" : "0" } });
-      $("message").textContent = `Preparing, ${Math.round(100 * at / file.size)} %`;
-    }
+$("add-pack").onclick = () => change("Adding wallpapers", () => invoke("add_wallpaper_pack", { ip: tv.ip }));
+$("add-own").onclick = () => $("own-files").click();
+$("own-files").onchange = async () => {
+  const files = [...$("own-files").files];
+  $("own-files").value = "";
+  if (files.length === 0) return;
+  await change("Adding your wallpapers", async () => {
+    for (const file of files) await addOwn(file);
   });
 };
 
-/** The first frame of a video as JPEGs, on black where the shape differs. The TV shows it until the video runs. */
-async function firstFrame(file, sizes) {
-  const video = document.createElement("video");
-  video.muted = true;
-  video.preload = "auto";
-  video.src = URL.createObjectURL(file);
+async function addOwn(file) {
+  const name = file.name.replace(/\.[^.]+$/, "");
+  const photo = file.type.startsWith("image/");
+  $("message").textContent = `Preparing ${name}`;
+  const [still, thumb] = await pictures(file, photo, [[1920, 1080], [570, 320]]);
+  const PIECE = 4 << 20;
+  for (let at = 0; !photo && at < file.size; at += PIECE) {
+    const piece = new Uint8Array(await file.slice(at, at + PIECE).arrayBuffer());
+    await invoke("wallpaper_piece", piece, { headers: { first: at === 0 ? "1" : "0" } });
+    $("message").textContent = `Preparing ${name}, ${Math.round(100 * at / file.size)} %`;
+  }
+  await invoke("add_wallpaper", { ip: tv.ip, name, photo, still, thumb });
+}
+
+/**
+ * JPEGs of a photo, or of the first frame of a video, which the TV shows until the video runs. A photo fills the
+ * screen; a video keeps its shape, because that is how the TV plays it.
+ */
+async function pictures(file, photo, sizes) {
+  const source = document.createElement(photo ? "img" : "video");
+  const url = URL.createObjectURL(file);
   try {
-    await new Promise((done, fail) => {
-      video.onloadeddata = done;
-      video.onerror = () => fail("This video cannot be read. MP4 or MOV with H.264 or HEVC work.");
-    });
-    video.currentTime = 0.001;
-    await new Promise((done) => { video.onseeked = done; });
+    if (photo) {
+      source.src = url;
+      await source.decode().catch(() => { throw `${file.name} cannot be read. JPEG, PNG and HEIC work.`; });
+    } else {
+      await firstFrame(source, url, file.name);
+    }
+    const [sw, sh] = photo ? [source.naturalWidth, source.naturalHeight] : [source.videoWidth, source.videoHeight];
     return await Promise.all(sizes.map(async ([w, h]) => {
       const canvas = Object.assign(document.createElement("canvas"), { width: w, height: h });
-      const scale = Math.min(w / video.videoWidth, h / video.videoHeight);
-      const [vw, vh] = [video.videoWidth * scale, video.videoHeight * scale];
+      const scale = (photo ? Math.max : Math.min)(w / sw, h / sh);
       const paint = canvas.getContext("2d");
       paint.fillRect(0, 0, w, h);
-      paint.drawImage(video, (w - vw) / 2, (h - vh) / 2, vw, vh);
+      paint.drawImage(source, (w - sw * scale) / 2, (h - sh * scale) / 2, sw * scale, sh * scale);
       const blob = await new Promise((done) => canvas.toBlob(done, "image/jpeg", 0.88));
       return Array.from(new Uint8Array(await blob.arrayBuffer()));
     }));
   } finally {
-    URL.revokeObjectURL(video.src);
+    URL.revokeObjectURL(url);
   }
+}
+
+async function firstFrame(video, url, name) {
+  video.muted = true;
+  video.preload = "auto";
+  video.src = url;
+  await new Promise((done, fail) => {
+    video.onloadeddata = done;
+    video.onerror = () => fail(`${name} cannot be read. MP4 and MOV with H.264 or HEVC work.`);
+  });
+  video.currentTime = 0.001;
+  await new Promise((done) => { video.onseeked = done; });
 }
 
 // ---- updates ---------------------------------------------------------------------------------------

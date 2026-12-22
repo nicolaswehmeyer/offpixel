@@ -3,7 +3,9 @@
 mod update;
 
 use offpixel_install::wallpapers::Own;
-use offpixel_install::{data_dir, find, inspect, packages, support, Access, Event, Installer, Options};
+use offpixel_install::{
+    data_dir, find, inspect, packages, support, Access, Event, Installer, Options,
+};
 use serde::Serialize;
 use std::net::Ipv4Addr;
 use std::path::PathBuf;
@@ -253,14 +255,16 @@ async fn add_wallpaper(
     app: AppHandle,
     ip: Ipv4Addr,
     name: String,
+    photo: bool,
     still: Vec<u8>,
     thumb: Vec<u8>,
 ) -> Result<(), String> {
     beside(move || {
+        let video = upload();
         let done = with_installer(&app, |installer| {
             let own = Own {
                 name: &name,
-                video: &upload(),
+                video: (!photo).then_some(video.as_path()),
                 still: &still,
                 thumb: &thumb,
             };

@@ -1046,7 +1046,7 @@ impl App {
     /// Only time and place over the clip. Both rest a few pixels elsewhere on every clip, so nothing
     /// stays in one spot of the OLED panel.
     fn draw_saver(&self, g: &Gfx, mix: f32) {
-        if !self.wall.is_on() {
+        if !self.wall.is_on() || self.wall.stands_still() {
             return self.draw_dark_saver(g, mix);
         }
         let n = self

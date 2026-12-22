@@ -32,9 +32,10 @@ decoder. When nothing moves, nothing is drawn.
 - New apps come from LG's app store, which has a tile of its own. What you install there appears on the Home Screen.
 - Inputs, brightness, night mode and screen off in one small menu next to the clock.
 - Picture, sound, network and system settings in one place, including the ones LG hides several levels deep.
+- A QR code on the TV lets guests join your Wi-Fi.
 - AirPlay and Miracast can be turned on and off, and the TV renamed, without opening LG's settings.
 - A night mode that dims and warms the picture at sunset or at fixed times.
-- Six 4K wallpaper videos of the Earth, the Moon and the Sun, behind the apps and as screensaver. Your own videos work too.
+- Six 4K wallpaper videos of the Earth, the Moon and the Sun, behind the apps and as screensaver. Your own videos and photos work too.
 - Network cameras as tiles, if you have any.
 - Switches for LG services you do not use. Everything stays on until you turn it off.
 
@@ -103,7 +104,7 @@ their authors, and stops if a checksum does not match.
 |---|---|---|
 | [SlopBro](https://github.com/throwaway96/slopbro) 0.1.0 by throwaway96 | Opens the TV | AGPL-3.0 |
 | [Homebrew Channel](https://github.com/webosbrew/webos-homebrew-channel) 0.7.3 by webosbrew | Keeps it open, starts Offpixel. Downloaded by the TV | MIT |
-| [Earth, Moon and Sun](docs/personal.md#videos-behind-the-apps), made from NASA footage | Video wallpapers, optional | Public domain |
+| [Earth, Moon and Sun](docs/personal.md#wallpapers), made from NASA footage | Video wallpapers, optional | Public domain |
 | [Python](https://github.com/astral-sh/python-build-standalone) 3.13 | Runs SlopBro on Macs without Python | PSF-2.0 |
 
 Offpixel stands on the work of these people. If it is useful to you, consider supporting them.

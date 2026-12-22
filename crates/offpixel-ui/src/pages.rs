@@ -196,6 +196,7 @@ pub enum Page {
     Ai,
     Care,
     Sharing,
+    ShareWifi,
     Inputs,
     Input(String),
     Energy,
@@ -396,6 +397,7 @@ impl Page {
             Page::Ai => "AI Picture",
             Page::Care => "OLED Care",
             Page::Sharing => "Sharing",
+            Page::ShareWifi => "Share Wi-Fi",
             Page::Inputs => "Inputs",
             Page::Input(id) => {
                 return input(st, id)
@@ -423,7 +425,7 @@ impl Page {
     /// Service paths the page needs, besides the TV settings its rows name.
     pub fn sources(&self) -> &'static [&'static str] {
         match self {
-            Page::Network => &["/network"],
+            Page::Network | Page::ShareWifi => &["/network"],
             Page::Perf | Page::Processes => &["/sysinfo"],
             Page::Night => &["/schedule"],
             Page::Launcher | Page::Homebrew | Page::Services | Page::Sharing | Page::Remote => {
@@ -452,7 +454,7 @@ impl Page {
             Page::Sharing => Icon::Network,
             Page::Inputs | Page::Input(_) => Icon::Input,
             Page::Energy => Icon::Power,
-            Page::Wifi => Icon::Network,
+            Page::Wifi | Page::ShareWifi => Icon::Network,
             Page::Processes => Icon::Perf,
             Page::Clips | Page::Tiles => Icon::Launcher,
             Page::ManageCameras | Page::Camera(_) => Icon::Cameras,
@@ -754,10 +756,17 @@ impl Page {
                     info("IP Address", n(&["wifi", "ip"]).or_else(|| n(&["wired", "ip"]))),
                     info("Gateway / DNS", Some(format!("{} / {}", n(&["wifi", "gateway"]).unwrap_or("–".into()), n(&["wifi", "dns"]).unwrap_or("–".into())))),
                     info("IP Assignment", n(&["wifi", "method"]).map(|m| if m == "dhcp" { "DHCP".into() } else { m })),
+                    open("Share Wi-Fi", Page::ShareWifi).hint("Shows a QR code that lets guests join."),
                     open("Available Networks", Page::Wifi).hint("Shows nearby Wi-Fi networks with signal strength and security."),
                     act("Open LG Network Settings", Do::Call("/action?name=openLgNetwork".into())).hint("To join a different Wi-Fi network."),
                 ]
             }
+            Page::ShareWifi => vec![
+                Row::new("Network Name", Show::Field(guest_network(st).0), Do::EditPref("guestWifiName"))
+                    .hint("Point the camera of a phone at the code to join. Leave the name empty for the network this TV uses."),
+                Row::new("Password", Show::Field(guest_network(st).1), Do::EditPref("guestWifiPassword"))
+                    .hint("Stored on this TV only. Point the camera of a phone at the code to join."),
+            ],
             Page::Wifi => {
                 if !st.replies.contains_key("/wifi/scan") {
                     return vec![info("Searching …", Some(String::new()))];
@@ -985,6 +994,31 @@ impl Page {
     }
 }
 
+/// Name and password of the network guests may join.
+fn guest_network(st: &State) -> (String, String) {
+    let name = match st.pref("guestWifiName", "") {
+        name if name.is_empty() => st.text("/network", &["wifi", "ssid"]).unwrap_or_default(),
+        name => name,
+    };
+    (name, st.pref("guestWifiPassword", ""))
+}
+
+/// What a phone's camera has to read to join; nothing until name and password are known.
+pub fn guest_code(st: &State) -> Option<String> {
+    let escape = |s: String| {
+        s.chars().fold(String::new(), |mut out, c| {
+            if matches!(c, '\\' | ';' | ',' | ':' | '"') {
+                out.push('\\');
+            }
+            out.push(c);
+            out
+        })
+    };
+    let (name, password) = guest_network(st);
+    (!name.is_empty() && !password.is_empty())
+        .then(|| format!("WIFI:T:WPA;S:{};P:{};;", escape(name), escape(password)))
+}
+
 fn input<'a>(st: &'a State, id: &str) -> Option<&'a Value> {
     st.rows("/inputs", "inputs")
         .iter()
@@ -1030,6 +1064,7 @@ pub fn all() -> Vec<Page> {
         Ai,
         Care,
         Sharing,
+        ShareWifi,
         Inputs,
         Energy,
         Remote,
@@ -1078,6 +1113,18 @@ mod tests {
         assert!(st.system("ssh") && st.system("lean.cloud") && !st.system("lean.ai"));
         // Switches the TV does not have are not offered.
         assert_eq!(Page::Services.rows(&st).len(), 2);
+    }
+
+    #[test]
+    fn the_code_for_guests_is_escaped() {
+        let mut st = state("/network", r#"{"wifi":{"ssid":"Home"}}"#);
+        assert_eq!(guest_code(&st), None);
+        let set =
+            |st: &mut State, k: &str, v: &str| st.prefs.insert(k.into(), Value::Str(v.into()));
+        set(&mut st, "guestWifiPassword", r#"a;b\c"#);
+        assert_eq!(guest_code(&st).unwrap(), r"WIFI:T:WPA;S:Home;P:a\;b\\c;;");
+        set(&mut st, "guestWifiName", "Guests");
+        assert!(guest_code(&st).unwrap().contains("S:Guests;"));
     }
 
     #[test]

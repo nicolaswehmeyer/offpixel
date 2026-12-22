@@ -11,3 +11,4 @@ path = "src/main.rs"
 
 [dependencies]
 offpixel-json = { path = "../offpixel-json" }
+qrcodegen = "1.8"
