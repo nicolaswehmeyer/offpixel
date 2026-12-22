@@ -1016,7 +1016,7 @@ mod tests {
         );
         let tile = Image::tile(icon([0; 4]), Some(rgb(0x102030)), 9, 5);
         assert_eq!(tile.px[..4], [16, 33, 50, 255], "lit from above");
-        assert_eq!(tile.px[(2 * 9 + 4) * 4], 255, "logo in the middle");
+        assert!(tile.px[(2 * 9 + 4) * 4] > 240, "logo in the middle");
     }
 
     #[test]

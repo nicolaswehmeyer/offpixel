@@ -115,6 +115,36 @@ pub fn paint(scene: Scene, day: bool) -> Image {
     let dim = if day { 1.0 } else { 0.45 };
     let (wide, high) = (W as f32, H as f32);
     let light = (346.0, 74.0);
+    // x, y, size and opacity of everything small, scattered once and not for every pixel.
+    let spot = |i: usize, w: f32, h: f32| (chance(i, 5.0) * w, chance(i, 6.0) * h * 1.05);
+    // Nothing falls above the clouds.
+    let below = |y: f32| ((y - 84.0) / 50.0).clamp(0.0, 1.0);
+    let small: Vec<(f32, f32, f32, f32)> = match scene {
+        Scene::Clear | Scene::Broken if !day => (0..34)
+            .map(|i| {
+                let (x, y) = (chance(i, 1.0) * wide, chance(i, 2.0) * high * 0.8);
+                (x, y, 0.4 + chance(i, 3.0), 0.3 + 0.6 * chance(i, 4.0))
+            })
+            .collect(),
+        Scene::Rain | Scene::Storm => (0..46)
+            .map(|i| {
+                let (x, y) = spot(i, wide + 60.0, high);
+                (x, y, 12.0 + 12.0 * chance(i, 7.0), 0.5 * below(y))
+            })
+            .collect(),
+        Scene::Snow => (0..44)
+            .map(|i| {
+                let (x, y) = spot(i, wide, high);
+                (x, y, 1.2 + 2.0 * chance(i, 7.0), 0.85 * below(y))
+            })
+            .collect(),
+        _ => Vec::new(),
+    };
+    let near = |x: f32, y: f32| {
+        let close =
+            move |s: &&(f32, f32, f32, f32)| (x - s.0).abs() < 10.0 && (y - s.1).abs() < 26.0;
+        small.iter().filter(close)
+    };
     Image::paint(W, H, |x, y| {
         let t = y / high;
         let mut c: Rgb = std::array::from_fn(|i| top[i] + (bottom[i] - top[i]) * t);
@@ -129,10 +159,8 @@ pub fn paint(scene: Scene, day: bool) -> Image {
                 over(sun, 0.55 * (-d / 58.0).exp());
                 over([1.0, 0.95, 0.76], cover(d - 34.0));
             } else {
-                for i in 0..34 {
-                    let (sx, sy) = (chance(i, 1.0) * wide, chance(i, 2.0) * high * 0.8);
-                    let star = cover((x - sx).hypot(y - sy) - 0.4 - chance(i, 3.0));
-                    over([1.0; 3], star * (0.3 + 0.6 * chance(i, 4.0)));
+                for (sx, sy, size, a) in near(x, y) {
+                    over([1.0; 3], a * cover((x - sx).hypot(y - sy) - size));
                 }
                 let bite = (x - light.0 + 13.0).hypot(y - light.1 + 7.0) - 25.0;
                 over(moon, 0.14 * (-d / 46.0).exp());
@@ -140,6 +168,9 @@ pub fn paint(scene: Scene, day: bool) -> Image {
             }
         }
         for each in clouds(scene) {
+            if y > each.1 + 1.0 || (x - each.0).abs() > 64.0 * each.2 {
+                continue;
+            }
             // Lit from above.
             let shade = dim * (1.0 - 0.22 * ((y - each.1) / (62.0 * each.2) + 1.0).clamp(0.0, 1.0));
             let dark = matches!(scene, Scene::Rain | Scene::Storm);
@@ -148,21 +179,14 @@ pub fn paint(scene: Scene, day: bool) -> Image {
         }
         match scene {
             Scene::Rain | Scene::Storm => {
-                for i in 0..46 {
-                    let (dx, dy) = (chance(i, 5.0) * (wide + 60.0), chance(i, 6.0) * high * 1.05);
-                    let long = 12.0 + 12.0 * chance(i, 7.0);
-                    // Nothing falls above the clouds.
-                    let below = ((dy - 84.0) / 50.0).clamp(0.0, 1.0);
-                    let d = line(x, y, (dx, dy), (dx - long * 0.32, dy + long));
-                    over([0.82, 0.9, 1.0], 0.5 * below * cover(d - 0.6));
+                for (dx, dy, long, a) in near(x, y) {
+                    let d = line(x, y, (*dx, *dy), (dx - long * 0.32, dy + long));
+                    over([0.82, 0.9, 1.0], a * cover(d - 0.6));
                 }
             }
             Scene::Snow => {
-                for i in 0..44 {
-                    let (fx, fy) = (chance(i, 5.0) * wide, chance(i, 6.0) * high * 1.05);
-                    let below = ((fy - 84.0) / 50.0).clamp(0.0, 1.0);
-                    let flake = cover((x - fx).hypot(y - fy) - 1.2 - 2.0 * chance(i, 7.0));
-                    over([1.0; 3], 0.85 * below * flake);
+                for (fx, fy, size, a) in near(x, y) {
+                    over([1.0; 3], a * cover((x - fx).hypot(y - fy) - size));
                 }
             }
             Scene::Fog => {
