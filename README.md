@@ -32,6 +32,7 @@ decoder. When nothing moves, nothing is drawn.
 - New apps come from LG's app store, which has a tile of its own. What you install there appears on the Home Screen.
 - Inputs, brightness, night mode and screen off in one small menu next to the clock.
 - Picture, sound, network and system settings in one place, including the ones LG hides several levels deep.
+- AirPlay and Miracast can be turned on and off, and the TV renamed, without opening LG's settings.
 - A night mode that dims and warms the picture at sunset or at fixed times.
 - Six 4K wallpaper videos of the Earth, the Moon and the Sun, behind the apps and as screensaver. Your own videos work too.
 - Network cameras as tiles, if you have any.

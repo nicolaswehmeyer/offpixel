@@ -99,7 +99,7 @@ impl State {
         self.replies.get(path)?.path(keys)
     }
 
-    fn text(&self, path: &str, keys: &[&str]) -> Option<String> {
+    pub fn text(&self, path: &str, keys: &[&str]) -> Option<String> {
         match self.at(path, keys)? {
             Value::Str(s) if !s.is_empty() => Some(s.clone()),
             Value::Num(n) => Some(n.to_string()),
@@ -195,6 +195,7 @@ pub enum Page {
     Advanced,
     Ai,
     Care,
+    Sharing,
     Inputs,
     Input(String),
     Energy,
@@ -265,6 +266,8 @@ pub enum Do {
     Edit(&'static str),
     /// The same for a preference.
     EditPref(&'static str),
+    /// The name of the TV.
+    Rename,
     /// Ask the service and forget the answer.
     Call(String),
     /// The same, but only on the second OK.
@@ -392,6 +395,7 @@ impl Page {
             Page::Advanced => "Advanced Settings",
             Page::Ai => "AI Picture",
             Page::Care => "OLED Care",
+            Page::Sharing => "Sharing",
             Page::Inputs => "Inputs",
             Page::Input(id) => {
                 return input(st, id)
@@ -422,7 +426,9 @@ impl Page {
             Page::Network => &["/network"],
             Page::Perf | Page::Processes => &["/sysinfo"],
             Page::Night => &["/schedule"],
-            Page::Launcher | Page::Homebrew | Page::Services | Page::Remote => &["/system"],
+            Page::Launcher | Page::Homebrew | Page::Services | Page::Sharing | Page::Remote => {
+                &["/system"]
+            }
             Page::Inputs | Page::Input(_) => &["/inputs"],
             Page::Wifi => &["/wifi/scan"],
             Page::ManageCameras | Page::Camera(_) => &["/cameras"],
@@ -443,6 +449,7 @@ impl Page {
             Page::Night => Icon::Moon,
             Page::Care => Icon::Sun,
             Page::Advanced | Page::Ai => Icon::Picture,
+            Page::Sharing => Icon::Network,
             Page::Inputs | Page::Input(_) => Icon::Input,
             Page::Energy => Icon::Power,
             Page::Wifi => Icon::Network,
@@ -537,6 +544,10 @@ impl Page {
         };
         let system = |key: &'static str, label: &str| {
             Row::new(label, Show::Switch(st.system(key)), Do::System(key))
+        };
+        // Stored as "switched off", shown as what it does.
+        let service = |key: &'static str, label: &str| {
+            Row::new(label, Show::Switch(!st.system(key)), Do::System(key))
         };
         let open =
             |label: &str, page: Page| Row::new(label, Show::More(String::new()), Do::Open(page));
@@ -662,10 +673,18 @@ impl Page {
             ],
             Page::General => vec![
                 local("language", "auto", "Language", &[("auto", "Same as TV"), ("en", "English"), ("de", "Deutsch")]).hint("Language of Oxolight. LG menus and apps keep their own."),
+                open("Sharing", Page::Sharing).hint("Name of the TV, AirPlay and screen sharing from Android and Windows."),
                 open("Inputs", Page::Inputs).hint("Name and icon of each HDMI input."),
                 open("Power", Page::Energy).hint("Quick Start+, standby light and LG logo."),
                 open("Remote", Page::Remote).hint("Pointer, settings button and audio guidance."),
                 toggle("option/livePlus", "Live Plus").hint("Lets LG recognize what you watch, for advertising. Recommended: Off."),
+            ],
+            Page::Sharing => vec![
+                Row::new("TV Name", Show::Field(st.text("/system", &["name"]).unwrap_or_default()), Do::Rename)
+                    .hint("What phones and computers show for this TV."),
+                service("lean.airplay", "AirPlay").hint("Video, music and screen mirroring from iPhone, iPad and Mac."),
+                service("lean.sharing", "Screen Share (Miracast)").hint("Mirrors the screen of Android phones and Windows PCs. Google Pixel phones cannot do this. Also turns on DLNA."),
+                service("lean.homekit", "Apple Home").hint("Controls the TV from Apple's Home app."),
             ],
             Page::Inputs => {
                 let mut rows: Vec<Row> = st
@@ -893,10 +912,8 @@ impl Page {
             Page::Services => vec![
                 system("lean.cloud", "Turn Off LG Cloud and ThinQ").hint("Includes ThinQ, Home Dashboard, Alexa and LG's remote logging. Streaming apps are not affected."),
                 system("lean.ai", "Turn Off AI Analysis").hint("Background analysis for AI Picture and AI Sound."),
-                system("lean.sharing", "Turn Off Miracast and DLNA").hint("Screen sharing from Android and Windows. AirPlay and USB are not affected."),
                 system("lean.camera", "Turn Off Camera Service").hint("Support for USB cameras."),
                 system("lean.btaudio", "Turn Off Bluetooth Audio").hint("Bluetooth headphones and speakers. The remote is not affected."),
-                system("lean.homekit", "Turn Off Apple Home").hint("Controls the TV from Apple's Home app. AirPlay is not affected."),
             ],
             Page::System => {
                 let p = "/action?name=systemInfo";
@@ -957,7 +974,7 @@ impl Page {
         match self {
             Page::Picture => "Brightness, picture mode and Night Mode.",
             Page::Sound => "Sound output and sound mode.",
-            Page::General => "Language, inputs, power and remote.",
+            Page::General => "Language, sharing, inputs, power and remote.",
             Page::Network => "Wi-Fi, wired connection and IP address.",
             Page::Perf => "CPU, memory and processes.",
             Page::Launcher => "Apps, wallpaper, screen saver and cameras.",
@@ -1012,6 +1029,7 @@ pub fn all() -> Vec<Page> {
         Advanced,
         Ai,
         Care,
+        Sharing,
         Inputs,
         Energy,
         Remote,

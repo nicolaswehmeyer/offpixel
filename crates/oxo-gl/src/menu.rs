@@ -53,6 +53,9 @@ enum Hit {
     Plus(usize),
 }
 
+/// The field of the keyboard that is neither a preference nor part of a form.
+const TV_NAME: &str = "tvName";
+
 pub struct Menu {
     pub shown: Spring,
     net: Net,
@@ -579,6 +582,10 @@ impl Menu {
                 keyboard.pref = true;
                 self.keyboard = Some(keyboard);
             }
+            Do::Rename => {
+                let name = st.text("/system", &["name"]).unwrap_or_default();
+                self.keyboard = Some(Keyboard::new(TV_NAME, &row.label, name));
+            }
             Do::Call(path) => {
                 self.net.get(&path);
                 if path.contains("openLg") {
@@ -648,6 +655,12 @@ impl Menu {
                 self.net
                     .save_prefs(&format!("{{\"{}\":{}}}", k.field, json(&text)));
                 st.prefs.insert(k.field.into(), text);
+            } else if k.field == TV_NAME {
+                let name = k.text.trim();
+                if !name.is_empty() {
+                    self.net
+                        .get(&format!("/system/set?key=name&value={}", encode(name)));
+                }
             } else {
                 st.form.insert(k.field, k.text);
             }

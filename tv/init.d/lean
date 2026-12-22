@@ -7,11 +7,12 @@
 # ({"cloud": true, ...} switches the cloud off); run the script again to apply. What each group is for:
 #   cloud      LG cloud, ThinQ home dashboard, remote logging, Alexa adapter
 #   ai         neural picture/sound analysis (only used by the AI modes, which override our picture)
-#   sharing    Miracast and DLNA rendering. AirPlay, casting and USB playback stay
+#   sharing    Miracast and DLNA rendering. Casting from apps like YouTube and USB playback stay
 #   camera     USB camera service
 #   btaudio    Bluetooth headphones and speakers
+#   airplay    AirPlay from iPhone, iPad and Mac
 #   homekit    the TV in Apple Home
-# Left alone on purpose: AirPlay, voice (YouTube voice search), app updates (sdx, appinstalld), and the
+# Left alone on purpose: voice (YouTube voice search), app updates (sdx, appinstalld), and the
 # tuner services: the HDMI inputs run through legacy-broadcast and stay black without it.
 
 # At boot the home screen goes first; stopping services takes a while.
@@ -23,7 +24,7 @@ fi
 CONF=/var/lib/webosbrew/lean.conf
 EMPTY=/var/lib/webosbrew/empty
 STUB=/var/lib/webosbrew/bin/stub.sh
-[ -f "$CONF" ] || echo '{"cloud":false,"ai":false,"sharing":false,"camera":false,"btaudio":false,"homekit":false}' > "$CONF"
+[ -f "$CONF" ] || echo '{"cloud":false,"ai":false,"sharing":false,"camera":false,"btaudio":false,"airplay":false,"homekit":false}' > "$CONF"
 mkdir -p "$EMPTY"
 [ -x "$STUB" ] || { printf '#!/bin/sh\nexit 0\n' > "$STUB"; chmod +x "$STUB"; }
 
@@ -85,6 +86,14 @@ group ai;        units $state nn-proxy
 group camera;    units $state com.webos.camera.service com.webos.service.camera.service
 group sharing;   units $state miracast miracast-tx dmr; cover $state /usr/sbin/miracast-tx
 group btaudio;   units $state btaudiosnk btaudiosrc
+group airplay
+if [ $state = off ]; then
+    cover off /usr/sbin/airplay
+    end '^/usr/sbin/[a]irplay( |$)'
+elif mounted /usr/sbin/airplay; then
+    cover on /usr/sbin/airplay
+    systemctl restart airplay-adaptor # its own airplayStart only believes that it is running
+fi
 group homekit;   units $state homekit; cover $state /usr/sbin/homekit
 [ $state = on ] || end '^/usr/sbin/[h]omekit'
 

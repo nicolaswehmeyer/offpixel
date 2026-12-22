@@ -180,14 +180,14 @@ dependencies = [
 
 [[package]]
 name = "oxo-gl"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "oxo-json",
 ]
 
 [[package]]
 name = "oxo-install"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "oxo-json",
  "oxo-ssap",
@@ -195,11 +195,11 @@ dependencies = [
 
 [[package]]
 name = "oxo-json"
-version = "0.3.1"
+version = "0.4.0"
 
 [[package]]
 name = "oxo-launchd"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "minisign-verify",
  "oxo-json",
@@ -208,7 +208,7 @@ dependencies = [
 
 [[package]]
 name = "oxo-ssap"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "native-tls",
  "oxo-json",
@@ -216,7 +216,7 @@ dependencies = [
 
 [[package]]
 name = "oxo-tvd"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "oxo-json",
 ]

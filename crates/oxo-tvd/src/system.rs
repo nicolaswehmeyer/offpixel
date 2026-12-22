@@ -53,6 +53,7 @@ const LEAN: &[(&str, &[&str])] = &[
             "/etc/systemd/system/btaudiosnk.service",
         ],
     ),
+    ("airplay", &["/usr/sbin/airplay"]),
     ("homekit", &["/usr/sbin/homekit"]),
 ];
 
@@ -62,6 +63,13 @@ impl Core {
         let c = self.config();
         let mut out: BTreeMap<String, Value> = BTreeMap::new();
         let mut add = |k: &str, v: Value| out.insert(k.into(), v);
+        let name = self.luna(
+            "com.webos.settingsservice/getSystemSettings",
+            obj! { "category": "network", "keys": vec![Value::Str("deviceName".into())] },
+        );
+        if let Some(Value::Str(name)) = name.path(&["settings", "deviceName"]) {
+            add("name", Value::Str(name.clone()));
+        }
         add("bootHome", Value::Bool(c.boot_home));
         add("settingsKey", Value::Bool(c.settings_key));
         if self.dropbear().exists() {
@@ -88,6 +96,9 @@ impl Core {
     }
 
     pub fn change_system(&self, p: &Params) -> Reply {
+        if p.need("key")? == "name" {
+            return self.rename(p.need("value")?);
+        }
         let (key, on) = (p.need("key")?, switch(p.need("value")?)?);
         let supported = self.system()?;
         let path: Vec<&str> = key.split('.').collect();
@@ -103,6 +114,24 @@ impl Core {
             }
             "settingsKey" => self.update(|c| c.settings_key = on)?,
             _ => self.switch_lean(path[path.len() - 1], on)?,
+        }
+        self.system()
+    }
+
+    /// What phones and computers show for this TV.
+    fn rename(&self, name: &str) -> Reply {
+        let name = name.trim();
+        if name.is_empty() || name.chars().count() > 32 || name.chars().any(char::is_control) {
+            return Err(Fail::bad("a name has 1 to 32 characters"));
+        }
+        let reply = self.bus.call(
+            "com.webos.settingsservice/setSystemSettings",
+            &obj! { "category": "network", "settings": obj! { "deviceName": name } },
+            Some(SETTINGS_APP),
+            5000,
+        );
+        if reply.get("returnValue") != Some(&Value::Bool(true)) {
+            return Err(Fail(500, "the TV did not take the name".into()));
         }
         self.system()
     }
@@ -332,6 +361,19 @@ mod tests {
         assert!(conf.contains(r#""ai":true"#) && conf.contains(r#""homekit":false"#));
         assert!(change(&core, "lean.nope", "on").is_err());
         assert!(change(&core, "lean", "on").is_err());
+    }
+
+    #[test]
+    fn the_name_is_checked_before_the_tv_gets_it() {
+        let (tv, core) = core("name");
+        tv.set("network/deviceName", "Living Room");
+        let v = core.system().unwrap();
+        assert_eq!(v.get("name").and_then(Value::as_str), Some("Living Room"));
+        let v = change(&core, "name", " Büro \"2\" ").unwrap();
+        assert_eq!(v.get("name").and_then(Value::as_str), Some("Büro \"2\""));
+        for bad in ["", "  ", "a\nb", &"x".repeat(33)] {
+            assert!(change(&core, "name", bad).is_err(), "{bad:?}");
+        }
     }
 
     #[test]

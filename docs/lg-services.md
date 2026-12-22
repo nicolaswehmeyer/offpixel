@@ -19,7 +19,11 @@ Findings worth keeping:
   those the file itself is covered with a bind mount.
 - `nn-proxy` keeps about 5 % of a core busy even with every AI option off.
 - `iconnectivity` crashes in its own clean-up when asked to end, and files a report. It is killed outright.
-- Never offered: AirPlay (its hidden web page holds about 33 MB), voice, USB playback and app updates.
+- AirPlay, Miracast and Apple Home have their switches under Settings, General, Sharing, next to the name of the TV.
+  AirPlay keeps a hidden web page of about 33 MB while it is on.
+- Never offered: voice, USB playback and app updates.
+- Google Cast cannot be added. Phones and Chrome only connect to receivers with a certificate signed by Google, which LG
+  ships from the 2022 models on.
 
 ## Measuring
 

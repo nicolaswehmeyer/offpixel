@@ -136,7 +136,7 @@ const DE: Table = &[
     ("Connected", "Verbunden"),
     ("Connected.", "Verbunden."),
     ("Contrast", "Kontrast"),
-    ("Controls the TV from Apple's Home app. AirPlay is not affected.", "Steuerung des Fernsehers über Apples Home-App. AirPlay ist nicht betroffen."),
+    ("Controls the TV from Apple's Home app.", "Steuerung des Fernsehers über Apples Home-App."),
     ("Could not change the input", "Konnte Eingang nicht ändern"),
     ("Could not change the setting", "Konnte die Einstellung nicht ändern"),
     ("Could not save the schedule", "Konnte Zeitplan nicht speichern"),
@@ -196,7 +196,7 @@ const DE: Table = &[
     ("LG updates remove Oxolight and root access.", "LG-Updates entfernen Oxolight und den Root-Zugriff."),
     ("Language", "Sprache"),
     ("Language of Oxolight. LG menus and apps keep their own.", "Sprache von Oxolight. LG-Menüs und Apps behalten ihre eigene."),
-    ("Language, inputs, power and remote.", "Sprache, Eingänge, Ein/Aus und Fernbedienung."),
+    ("Language, sharing, inputs, power and remote.", "Sprache, Freigabe, Eingänge, Ein/Aus und Fernbedienung."),
     ("Large", "Groß"),
     ("Leave empty to keep the current address.", "Leer lassen, um die aktuelle Adresse zu behalten."),
     ("Lets LG recognize what you watch, for advertising. Recommended: Off.", "Damit erkennt LG für Werbezwecke, was du ansiehst. Empfohlen: Aus."),
@@ -211,11 +211,13 @@ const DE: Table = &[
     ("Memory by Process", "Speicher nach Prozess"),
     ("Memory moved to compressed storage. High usage can slow down apps.", "In komprimierten Speicher ausgelagert. Hohe Auslastung kann Apps verlangsamen."),
     ("Memory used by all web-based apps.", "Von allen webbasierten Apps belegter Speicher."),
+    ("Mirrors the screen of Android phones and Windows PCs. Google Pixel phones cannot do this. Also turns on DLNA.", "Überträgt den Bildschirm von Android-Smartphones und Windows-PCs. Google Pixel kann das nicht. Schaltet auch DLNA ein."),
     ("Model", "Modell"),
     ("Model, firmware and running apps.", "Modell, Firmware und laufende Apps."),
     ("Move", "Verschieben"),
     ("Music", "Musik"),
     ("Name and icon of each HDMI input.", "Name und Symbol jedes HDMI-Eingangs."),
+    ("Name of the TV, AirPlay and screen sharing from Android and Windows.", "Name des Fernsehers, AirPlay und Bildschirmübertragung von Android und Windows."),
     ("Native", "Nativ"),
     ("Network", "Netzwerk"),
     ("New Camera", "Neue Kamera"),
@@ -294,7 +296,6 @@ const DE: Table = &[
     ("Schedule", "Zeitplan"),
     ("Screen Off", "Bildschirm aus"),
     ("Screen Saver", "Bildschirmschoner"),
-    ("Screen sharing from Android and Windows. AirPlay and USB are not affected.", "Bildschirmfreigabe von Android und Windows. AirPlay und USB sind nicht betroffen."),
     ("Search Again", "Erneut suchen"),
     ("Searching …", "Suche läuft …"),
     ("Serial Number", "Seriennummer"),
@@ -303,6 +304,7 @@ const DE: Table = &[
     ("Settings", "Einstellungen"),
     ("Settings Button Opens This Menu", "Einstellungstaste öffnet dieses Menü"),
     ("Share of one CPU core. Process ID {}.", "Anteil eines CPU-Kerns. Prozess-ID {}."),
+    ("Sharing", "Freigabe"),
     ("Sharpness", "Schärfe"),
     ("Shift", "Umschalt"),
     ("Shows apps running in the background. Press OK to close one.", "Zeigt Apps im Hintergrund. OK schließt eine App."),
@@ -331,6 +333,7 @@ const DE: Table = &[
     ("Sunset and sunrise are estimated from your time zone.", "Sonnenauf- und -untergang werden aus der Zeitzone geschätzt."),
     ("Support for USB cameras.", "Unterstützung für USB-Kameras."),
     ("Swap Memory", "Auslagerungsspeicher"),
+    ("TV Name", "Name des Fernsehers"),
     ("TV Speaker", "TV-Lautsprecher"),
     ("TV Speaker + Optical / ARC", "TV-Lautsprecher + Optisch / ARC"),
     ("TV reception", "TV-Empfang"),
@@ -346,12 +349,10 @@ const DE: Table = &[
     ("Try Again", "Erneut versuchen"),
     ("Turn Night Mode on and off automatically and set its brightness.", "Nachtmodus automatisch ein- und ausschalten und die Helligkeit festlegen."),
     ("Turn Off AI Analysis", "KI-Analyse ausschalten"),
-    ("Turn Off Apple Home", "Apple Home ausschalten"),
     ("Turn Off At", "Ausschalten um"),
     ("Turn Off Bluetooth Audio", "Bluetooth-Audio ausschalten"),
     ("Turn Off Camera Service", "Kameradienst ausschalten"),
     ("Turn Off LG Cloud and ThinQ", "LG-Cloud und ThinQ ausschalten"),
-    ("Turn Off Miracast and DLNA", "Miracast und DLNA ausschalten"),
     ("Turn On At", "Einschalten um"),
     ("Turn off LG services you do not use. You can turn them on again at any time.", "Nicht genutzte LG-Dienste ausschalten. Sie lassen sich jederzeit wieder einschalten."),
     ("Turns on to the Home Screen instead of the last input. An input with a signal stays on screen.", "Startet mit dem Home-Bildschirm statt mit dem letzten Eingang. Ein Eingang mit Signal bleibt sichtbar."),
@@ -366,9 +367,11 @@ const DE: Table = &[
     ("Very Slow", "Sehr langsam"),
     ("Video Source", "Videoquelle"),
     ("Video Wallpaper", "Videohintergrund"),
+    ("Video, music and screen mirroring from iPhone, iPad and Mac.", "Videos, Musik und Bildschirmsynchronisierung von iPhone, iPad und Mac."),
     ("Vivid", "Lebhaft"),
     ("Watch network cameras from the Home Screen.", "Netzwerkkameras vom Home-Bildschirm aus ansehen."),
     ("Web Apps", "Web-Apps"),
+    ("What phones and computers show for this TV.", "So erscheint der Fernseher auf Smartphones und Computern."),
     ("While a care mode is active, all picture settings are locked. Recommended: Off.", "Solange ein Pflegemodus aktiv ist, sind alle Bildeinstellungen gesperrt. Empfohlen: Aus."),
     ("Wi-Fi", "WLAN"),
     ("Wi-Fi Networks", "WLAN-Netzwerke"),
@@ -413,7 +416,8 @@ mod tests {
         // The same in German, or a name.
         const SAME: &str =
             "Name Apps System Homebrew Gamma CPU Internet Firmware Oxolight Gateway eARC \
-            Real Motion FILMMAKER AI Super LG Quick Live Status Videos";
+            Real Motion FILMMAKER AI Super LG Quick Live Status Videos \
+            AirPlay Apple Screen";
         let st = crate::pages::State::default();
         for page in crate::pages::all() {
             for row in page.rows(&st) {
