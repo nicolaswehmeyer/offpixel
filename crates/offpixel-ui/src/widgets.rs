@@ -149,10 +149,10 @@ impl Pen<'_> {
 }
 
 const INK: f32 = 1.0;
-const SOFT: f32 = 0.84;
+const SOFT: f32 = 0.92;
 
 pub fn draw(g: &Gfx, st: &State, now: Option<Tm>, clock: &str, alpha: f32) {
-    let clock = Some(clock).filter(|_| st.flag("widgetClock", false));
+    let clock = st.flag("widgetClock", false).then_some(clock);
     let date = now
         .filter(|_| st.flag("widgetDate", false))
         .and_then(|t| date(t.date[3] as usize, t.date[1] as usize, t.date[0]));
