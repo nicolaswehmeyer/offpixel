@@ -78,7 +78,7 @@ pub enum Step {
     Secure,
     /// Copy Oxolight.
     Copy,
-    /// Restart into Oxolight.
+    /// Restart into Oxolight: the TV the first time, later only the program.
     Start,
 }
 
@@ -182,8 +182,10 @@ impl Installer<'_> {
         if options.block_updates {
             ssh.run("touch /var/luna/preferences/webosbrew_block_updates")?;
         }
-        self.copy(&ssh)?;
-        self.start(&ssh)
+        // A TV that runs Oxolight already swaps it on the spot.
+        let running = ssh.run("pidof oxo-launchd").is_ok();
+        self.copy(&ssh, running)?;
+        self.start(&ssh, running)
     }
 
     /// Remove Oxolight; LG's home screen is back after the restart. Root stays.
@@ -191,6 +193,27 @@ impl Installer<'_> {
         let ssh = Ssh::open(tv.ip, &self.dir).ok_or("The TV does not let this Mac in.")?;
         self.log(ssh.run("sh /var/lib/webosbrew/oxolight/uninstall.sh --reboot")?);
         Ok(())
+    }
+
+    /// Show this PNG while the home screen starts; without one, the Oxolight logo is back.
+    pub fn startup_logo(&self, tv: &Tv, png: Option<&[u8]>) -> Result<(), String> {
+        const FILE: &str =
+            "/media/developer/apps/usr/palm/applications/org.webosbrew.oxolight/assets/start.png";
+        let ssh = Ssh::open(tv.ip, &self.dir).ok_or("The TV does not let this Mac in.")?;
+        let Some(png) = png else {
+            return ssh.run(&format!("rm -f {FILE}")).map(drop);
+        };
+        check_logo(png)?;
+        let copy = self.dir.join("start.png");
+        std::fs::write(&copy, png).map_err(|e| e.to_string())?;
+        ssh.send(
+            &format!("cat > {FILE}.new && chmod 644 {FILE}.new && mv {FILE}.new {FILE}"),
+            &copy,
+        )?;
+        let _ = std::fs::remove_file(&copy);
+        // The control service keeps the preferences; it takes them as JSON in a string.
+        let set = r#"curl -sf -m 5 -d '{"prefs":"{\"startLogo\":\"own\"}"}' -H 'Content-Type: application/json' http://127.0.0.1:9123/prefs/set"#;
+        ssh.run(set).map(drop)
     }
 
     fn root(&self, tv: &Tv) -> Result<(), String> {
@@ -257,7 +280,7 @@ impl Installer<'_> {
         telnet.run(&add_key(&key))?;
         telnet.run("touch /var/luna/preferences/webosbrew_sshd_enabled")?;
         telnet.run(
-            "mkdir -p /var/lib/webosbrew/sshd; pidof dropbear >/dev/null || \
+            "mkdir -p /var/lib/webosbrew/sshd; netstat -tln | grep -q ':22 ' || \
              /media/developer/apps/usr/palm/services/org.webosbrew.hbchannel.service/bin/dropbear -R",
         )?;
         // Only once the new door works is the old one closed.
@@ -283,19 +306,28 @@ impl Installer<'_> {
         Ok(ours)
     }
 
-    fn copy(&self, ssh: &Ssh) -> Result<(), String> {
+    fn copy(&self, ssh: &Ssh, running: bool) -> Result<(), String> {
         self.step(Step::Copy);
-        let unpack = "cd /tmp && rm -rf oxolight && tar xzf - && sh oxolight/install.sh 2>&1; \
-            code=$?; rm -rf /tmp/oxolight; exit $code";
-        let out = ssh.send(unpack, &self.payload)?;
+        let how = if running { "--restart" } else { "" };
+        let unpack = format!(
+            "cd /tmp && rm -rf oxolight && tar xzf - && sh oxolight/install.sh {how} 2>&1; \
+             code=$?; rm -rf /tmp/oxolight; exit $code"
+        );
+        let out = ssh.send(&unpack, &self.payload)?;
         self.log(out.trim());
         Ok(())
     }
 
-    fn start(&self, ssh: &Ssh) -> Result<(), String> {
+    fn start(&self, ssh: &Ssh, running: bool) -> Result<(), String> {
         self.step(Step::Start);
-        ssh.run("sync; (sleep 1; reboot) >/dev/null 2>&1 &")?;
-        std::thread::sleep(Duration::from_secs(12));
+        if running {
+            // Another app may have come up from below in the meantime.
+            let launch = r#"{"id":"org.webosbrew.oxolight","noSplash":true,"spinner":false}"#;
+            ssh.luna("luna://com.webos.applicationManager/launch", launch)?;
+        } else {
+            ssh.run("sync; (sleep 1; reboot) >/dev/null 2>&1 &")?;
+            std::thread::sleep(Duration::from_secs(12));
+        }
         if !wait_for(Duration::from_secs(180), || ssh.run("pidof oxo-gl").is_ok()) {
             return Err("The TV restarted, but Oxolight is not running. Your TV still works; please report \
                 this with the details below."
@@ -303,6 +335,23 @@ impl Installer<'_> {
         }
         self.log("Oxolight is running");
         Ok(())
+    }
+}
+
+/// A PNG of sensible size: width and height stand at fixed places in its header.
+fn check_logo(png: &[u8]) -> Result<(), String> {
+    let number = |at: usize| {
+        png.get(at..at + 4)
+            .map(|b| u32::from_be_bytes(b.try_into().unwrap()))
+    };
+    match (
+        png.starts_with(b"\x89PNG\r\n\x1a\n"),
+        number(16),
+        number(20),
+    ) {
+        (true, Some(1..=4096), Some(1..=4096)) if png.len() <= 8 << 20 => Ok(()),
+        (true, ..) => Err("The picture is too large. Up to 4096 pixels and 8 MB work.".into()),
+        _ => Err("This is not a PNG picture.".into()),
     }
 }
 
@@ -336,6 +385,32 @@ fn wait_for(limit: Duration, mut done: impl FnMut() -> bool) -> bool {
 mod tests {
     use super::*;
 
+    /// The whole way, rooting included, on the TV named by OXO_TEST_TV. Somebody has to answer the TV's questions.
+    /// Works on a TV that was rooted before: SlopBro does not mind.
+    #[test]
+    #[ignore = "changes a real TV"]
+    fn a_tv_as_shipped() {
+        let ip = std::env::var("OXO_TEST_TV").unwrap().parse().unwrap();
+        let payload = concat!(env!("CARGO_MANIFEST_DIR"), "/../../dist/oxolight-tv.tar.gz");
+        let installer = Installer {
+            dir: std::env::temp_dir().join("oxolight-test"),
+            payload: payload.into(),
+            emit: &|event| match event {
+                Event::Step(step) => println!("== {step:?}"),
+                Event::Ask(text) => println!(">> {text}"),
+                Event::Log(line) => println!("   {line}"),
+            },
+        };
+        let mut tv = inspect(ip, &installer.dir).unwrap();
+        println!("{tv:?}");
+        tv.access = Access::Stock;
+        let options = Options {
+            block_updates: true,
+        };
+        installer.install(&tv, &options).unwrap();
+        assert_eq!(inspect(ip, &installer.dir).unwrap().access, Access::Ready);
+    }
+
     #[test]
     fn versions_and_what_to_expect() {
         assert_eq!(support("6.5.3"), Support::Tested);
@@ -343,6 +418,15 @@ mod tests {
         assert_eq!(support("11.2.0"), Support::MaybeClosed);
         assert_eq!(support("4.9.7"), Support::TooOld);
         assert_eq!(support("?"), Support::MaybeClosed);
+    }
+
+    #[test]
+    fn only_reasonable_pictures_become_the_logo() {
+        let mut png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x02\0\0\0\x01\0".to_vec();
+        assert!(check_logo(&png).is_ok());
+        png[16] = 1;
+        assert!(check_logo(&png).unwrap_err().contains("too large"));
+        assert!(check_logo(b"GIF89a").is_err() && check_logo(b"\x89PNG\r\n\x1a\n").is_err());
     }
 
     #[test]

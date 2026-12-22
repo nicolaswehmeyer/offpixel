@@ -174,25 +174,25 @@ dependencies = [
 
 [[package]]
 name = "oxo-gl"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "oxo-json",
 ]
 
 [[package]]
 name = "oxo-install"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "oxo-ssap",
 ]
 
 [[package]]
 name = "oxo-json"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "oxo-launchd"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "oxo-json",
  "oxo-tvd",
@@ -200,7 +200,7 @@ dependencies = [
 
 [[package]]
 name = "oxo-ssap"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "native-tls",
  "oxo-json",
@@ -208,7 +208,7 @@ dependencies = [
 
 [[package]]
 name = "oxo-tvd"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "oxo-json",
 ]

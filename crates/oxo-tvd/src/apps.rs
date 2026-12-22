@@ -95,11 +95,25 @@ fn color(app: &Value) -> Option<String> {
     })
 }
 
+/// LG's own apps that make sense on a home screen. Only the first, where other apps come from, is shown
+/// unasked.
+const USEFUL: [&str; 5] = [
+    "com.webos.app.discovery",
+    "com.webos.app.browser",
+    "com.webos.app.mediadiscovery",
+    "com.webos.app.igallery",
+    "com.webos.app.lgchannels",
+];
+
+fn is_optional(app: &Value) -> bool {
+    USEFUL[1..].contains(&str_at(app, "id"))
+}
+
 /// Something the user installed and can start. "stub" is a store placeholder, not an installed app.
 fn is_users_app(app: &Value) -> bool {
     let flag = |k: &str| app.get(k).and_then(Value::as_bool);
     flag("visible") == Some(true)
-        && flag("systemApp") != Some(true)
+        && (flag("systemApp") != Some(true) || USEFUL.contains(&str_at(app, "id")))
         && str_at(app, "type") != "stub"
         && str_at(app, "id") != OXOLIGHT
 }
@@ -192,6 +206,7 @@ impl Core {
                     "type": str_at(a, "type"),
                     "icon": icon.map(|p| p.to_string_lossy().into_owned()),
                     "color": color(a),
+                    "optional": is_optional(a),
                 }
             })
             .collect();
@@ -284,6 +299,18 @@ mod tests {
         assert_eq!(of("apps", "id"), ["a.video", "b.video"]);
         assert_eq!(of("apps", "color"), ["#000000", "#aabbcc"]);
         assert_eq!(of("running", "title"), ["System", "gone"]);
+    }
+
+    #[test]
+    fn the_store_is_offered_and_other_lg_apps_are_optional() {
+        let app = |id: &str| obj! { "id": id, "type": "web", "visible": true, "systemApp": true };
+        assert!(is_users_app(&app("com.webos.app.discovery")));
+        assert!(!is_optional(&app("com.webos.app.discovery")));
+        assert!(
+            is_users_app(&app("com.webos.app.browser"))
+                && is_optional(&app("com.webos.app.browser"))
+        );
+        assert!(!is_users_app(&app("com.webos.app.voice")));
     }
 
     #[test]

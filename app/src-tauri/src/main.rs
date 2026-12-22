@@ -1,5 +1,7 @@
 //! The Mac app: a window around `oxo-install`. Everything that touches the TV happens there.
 
+mod update;
+
 use oxo_install::{data_dir, find, inspect, packages, support, Access, Event, Installer, Options};
 use serde::Serialize;
 use std::net::Ipv4Addr;
@@ -24,6 +26,8 @@ struct Tv {
     access: String,
     model: Option<String>,
     installed: Option<String>,
+    /// This app brings something newer than what the TV has.
+    outdated: bool,
 }
 
 #[derive(Serialize)]
@@ -72,6 +76,10 @@ async fn look_at(ip: Ipv4Addr) -> Result<Tv, String> {
             access: format!("{:?}", tv.access),
             version: tv.version,
             model: tv.model,
+            outdated: tv
+                .installed
+                .as_ref()
+                .is_some_and(|v| update::is_newer(update::VERSION, v)),
             installed: tv.installed,
         })
     })
@@ -82,7 +90,11 @@ async fn look_at(ip: Ipv4Addr) -> Result<Tv, String> {
 #[tauri::command]
 async fn needed_packages(stock: bool) -> Result<Vec<Package>, String> {
     beside(move || {
-        let all = if stock { packages::needed() } else { Vec::new() };
+        let all = if stock {
+            packages::needed()
+        } else {
+            Vec::new()
+        };
         let show = |p: packages::Package| Package {
             name: p.name,
             version: p.version,
@@ -126,7 +138,12 @@ fn with_installer<T>(
 }
 
 #[tauri::command]
-async fn patch(app: AppHandle, ip: Ipv4Addr, block_updates: bool, agreed: bool) -> Result<(), String> {
+async fn patch(
+    app: AppHandle,
+    ip: Ipv4Addr,
+    block_updates: bool,
+    agreed: bool,
+) -> Result<(), String> {
     beside(move || {
         with_installer(&app, |installer| {
             let tv = inspect(ip, &installer.dir)?;
@@ -150,6 +167,41 @@ async fn remove(app: AppHandle, ip: Ipv4Addr) -> Result<(), String> {
     .await
 }
 
+/// Bytes of a PNG, or nothing for the Oxolight logo.
+#[tauri::command]
+async fn startup_logo(app: AppHandle, ip: Ipv4Addr, png: Option<Vec<u8>>) -> Result<(), String> {
+    beside(move || {
+        with_installer(&app, |installer| {
+            let tv = inspect(ip, &installer.dir)?;
+            installer.startup_logo(&tv, png.as_deref())
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+fn app_version() -> &'static str {
+    update::VERSION
+}
+
+#[tauri::command]
+async fn newer_version() -> Result<Option<String>, String> {
+    beside(update::newer).await
+}
+
+/// Replace this app by a newer release and start that.
+#[tauri::command]
+async fn update_app(app: AppHandle, version: String) -> Result<(), String> {
+    if BUSY.swap(true, Ordering::SeqCst) {
+        return Err("Wait until the TV is done.".into());
+    }
+    let done = beside(move || update::install(&version, &data_dir())).await;
+    BUSY.store(false, Ordering::SeqCst);
+    update::restart(&done?);
+    app.exit(0);
+    Ok(())
+}
+
 /// Project pages only; the window itself never leaves the app.
 #[tauri::command]
 fn open_page(url: &str) -> Result<(), String> {
@@ -171,6 +223,10 @@ fn main() {
             needed_packages,
             patch,
             remove,
+            startup_logo,
+            app_version,
+            newer_version,
+            update_app,
             open_page
         ])
         .run(tauri::generate_context!())

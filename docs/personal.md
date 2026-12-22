@@ -4,13 +4,13 @@ All of this is optional.
 
 ## Cameras
 
-Settings, Home screen, Cameras, Add camera. Enter the address of the camera's stream, usually
+Settings, Home Screen, Cameras, Add Camera. Enter the address of the camera's stream, usually
 `rtsp://user:password@address/path`. The TV plays it directly. The address stays on the TV.
 
 ## Videos behind the apps
 
 Put videos on any web server in your network, together with a `catalog.json`, and enter its address under Settings, Home
-screen, Video source. It has to start with `http://`.
+Screen, Video Source. It has to start with `http://`.
 
 ```json
 {
@@ -28,6 +28,12 @@ screen, Video source. It has to start with `http://`.
 
 `file` and `poster` are relative to the catalogue. Videos may be 4K HEVC; the TV decodes them in hardware. The poster
 has to be the first frame of the video, 1920 x 1080: it bridges the moment until the video runs.
+
+## Startup logo
+
+Any PNG with a transparent or black background. Choose it in the Mac app with **Startup logo**, or send it with
+`oxo-install logo <ip> picture.png`. Settings, Home Screen, Startup Logo switches between it, Oxolight's and none.
+Only use pictures you may use.
 
 ## Tiles
 

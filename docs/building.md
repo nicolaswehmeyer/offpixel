@@ -25,6 +25,20 @@ build/app.sh                # dist/Oxolight.dmg, contains the package above
 
 `build/app.sh` signs for this computer only. To pass the app on, set `SIGN_AS` and `NOTARY_PROFILE`; the script explains them.
 
+## Releasing
+
+```sh
+tools/set-version.sh 0.3.0
+build/package.sh
+SIGN_AS="Developer ID Application: ..." NOTARY_PROFILE=... build/app.sh
+gh release create v0.3.0 dist/Oxolight.dmg dist/oxolight-tv.tar.gz
+```
+
+Installed apps look for `Oxolight.dmg` in the latest release, so the name has to stay. They accept only an app with the same
+identifier and developer team, see `app/src-tauri/src/update.rs`. To try an update before publishing it, build the older
+app with `OXO_RELEASES=http://127.0.0.1:8000`, and serve `/latest` as a redirect to `/tag/v0.3.0`, and
+`/download/v0.3.0/Oxolight.dmg`.
+
 ## Working on a TV that is rooted already
 
 ```sh

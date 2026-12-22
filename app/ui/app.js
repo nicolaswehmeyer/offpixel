@@ -11,7 +11,7 @@ const STEPS = {
   Restart: [0.45, "Waiting for the TV to restart"],
   Secure: [0.6, "Securing access"],
   Copy: [0.75, "Copying Oxolight"],
-  Start: [0.9, "Restarting the TV"],
+  Start: [0.9, "Starting Oxolight"],
 };
 
 const SUPPORT = {
@@ -30,6 +30,7 @@ const ACCESS = {
 
 const SEARCH_ROUNDS = 10;
 
+let version = "";
 let tv = null;
 let found = [];
 
@@ -116,8 +117,13 @@ function ready() {
   } else if (tv.access === "Locked") {
     show("none", "This TV does not let this Mac in", "It is rooted already. Open the Homebrew Channel on the TV, switch telnet on in its settings, restart the TV and search again.");
     offer("Search again", search);
+  } else if (tv.outdated) {
+    show("ready", `Version ${version} is ready for your TV`, `It has ${tv.installed}. Takes a few seconds, the TV stays on.`, "Update");
+    offer("Remove from TV", remove);
   } else if (tv.installed) {
-    show("ready", "Oxolight is on your TV", "Patch again to bring it up to the version of this app.", "Update");
+    show("done", "Your TV is up to date", `Oxolight ${tv.installed} is on it.`);
+    offer("Startup logo", () => $("logo-file").click());
+    offer("Install again", askConsent);
     offer("Remove from TV", remove);
   } else {
     show("ready", "Ready", "Replaces LG's home screen. You can go back at any time.", "Patch");
@@ -158,10 +164,12 @@ $("choose").onclick = choose;
 async function askConsent() {
   const stock = tv.access === "Stock";
   const packages = await invoke("needed_packages", { stock });
-  $("consent-title").textContent = tv.installed ? "Update Oxolight" : "Before you start";
+  $("consent-title").textContent = tv.installed ? `Oxolight ${version}` : "Before you start";
   $("consent-text").textContent = stock
     ? "Oxolight needs full access to the TV (root). This Mac opens it through a known gap in LG's software, over your own network. LG's system files stay as they are, and nothing about you or your TV is sent anywhere."
-    : "Your TV is open already. Oxolight is copied over, then the TV restarts. LG's system files stay as they are.";
+    : tv.installed
+      ? "The new version is copied over and starts right away. Your settings stay."
+      : "Your TV is open already. Oxolight is copied over, then the TV restarts. LG's system files stay as they are.";
   $("agree-row").hidden = !stock;
   $("own").checked = $("agree").checked = false;
   $("right").replaceChildren(stock ? packageList(packages) : changeList());
@@ -262,9 +270,46 @@ function details(open) {
 }
 $("details-toggle").onclick = () => details($("details").hidden);
 
+$("logo-file").onchange = async () => {
+  const [file] = $("logo-file").files;
+  $("logo-file").value = "";
+  if (!file) return;
+  const png = Array.from(new Uint8Array(await file.arrayBuffer()));
+  try {
+    await invoke("startup_logo", { ip: tv.ip, png });
+    $("message").textContent = "The TV shows your picture the next time it starts.";
+  } catch (e) {
+    $("message").textContent = String(e);
+  }
+};
+
+// ---- updates ---------------------------------------------------------------------------------------
+
+async function lookForUpdate() {
+  version = await invoke("app_version");
+  const newer = await invoke("newer_version").catch((e) => (log(`update check: ${e}`), null));
+  if (!newer) return;
+  log(`version ${newer} is out, this is ${version}`);
+  $("update").textContent = `Get version ${newer}`;
+  $("update").hidden = false;
+  $("update").onclick = async () => {
+    show("working", `Getting version ${newer}`, "Oxolight starts again by itself. Then it can update your TV.");
+    $("update").hidden = true;
+    try {
+      await invoke("update_app", { version: newer });
+    } catch (e) {
+      show("failed", "The update did not work", String(e));
+      $("update").hidden = false;
+      offer("Download it yourself", () => invoke("open_page", { url: "https://github.com/nicolaswehmeyer/oxolight/releases/latest" }));
+      offer("Continue without", () => (tv ? use(tv.ip) : search()));
+    }
+  };
+}
+
 document.addEventListener("click", (e) => {
   const page = e.target.dataset?.page;
   if (page) invoke("open_page", { url: page });
 });
 
+lookForUpdate().finally(() => {});
 search();

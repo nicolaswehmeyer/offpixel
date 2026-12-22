@@ -3,6 +3,7 @@
 # Needs Docker and a Rust toolchain from rustup with both musl targets (see build/README.md).
 set -e
 cd "$(dirname "$0")/.."
+tools/set-version.sh
 CARGO="${CARGO:-$HOME/.cargo/bin/cargo}"
 [ -x "$CARGO" ] || CARGO=$(ls "$HOME"/.rustup/toolchains/stable-*/bin/cargo 2>/dev/null | head -1)
 [ -x "$CARGO" ] || CARGO=cargo

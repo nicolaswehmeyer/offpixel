@@ -177,7 +177,6 @@ fn main() {
     std::panic::set_hook(Box::new(|info| {
         let _ = std::fs::write("/tmp/oxo-gl.crash", info.to_string());
     }));
-    lang::init();
     let dir = std::env::var("HOME")
         .unwrap_or_else(|_| format!("/media/developer/apps/usr/palm/applications/{APP_ID}"));
     let base = format!("{dir}/assets");
@@ -246,8 +245,14 @@ impl App {
                 }
             }
         }
-        let logo = format!("{base}/logo.png");
-        net.picture("art:start", move || Image::load(&logo));
+        lang::choose(&st.pref("language", "auto"));
+        let start_logo = st.pref("startLogo", "oxolight");
+        let (own, ours) = (format!("{base}/start.png"), format!("{base}/logo.png"));
+        let custom = start_logo == "own";
+        net.picture("art:start", move || {
+            let own = custom.then(|| Image::load(&own)).flatten();
+            own.map(|i| i.fit(720, 405)).or_else(|| Image::load(&ours))
+        });
         for path in [
             "/prefs", "/inputs", "/status", "/system", "/apps", "/cameras",
         ] {
@@ -260,7 +265,7 @@ impl App {
             menu: menu::Menu::new(net.clone()),
             start: Some(Start {
                 since: now,
-                logo: st.flag("splash", true),
+                logo: start_logo != "off",
                 leave: None,
                 warmed: false,
             }),
@@ -309,6 +314,8 @@ impl App {
         if apps == self.apps {
             return;
         }
+        // With videos the start waits for the first picture, without them only for the apps.
+        self.ready |= self.st.pref("catalog", "").is_empty();
         for app in apps.iter().filter(|a| !self.apps.contains(a)) {
             self.load_art(app);
         }
@@ -553,7 +560,7 @@ impl App {
             ("apps", _) => self.net.get("/apps"),
             ("saver", "start") => self.start_saver(),
             ("saver", _) => self.stop_saver(),
-            ("camera", "open") => {
+            ("camera", "Open") => {
                 let id = text("id").to_owned();
                 self.leave_overlays();
                 self.open_camera(id);
@@ -667,6 +674,7 @@ impl App {
                 Some(catalog).filter(|c| !c.is_empty()),
             );
         }
+        lang::choose(&self.st.pref("language", "auto"));
         let shuffle = self.st.flag("shuffle", false);
         self.wall.arrange(
             &self.st.list("screensaverOrder"),
@@ -674,11 +682,14 @@ impl App {
             shuffle,
         );
         self.st.clips = self.wall.clips().to_vec();
-        self.home.arrange(
-            &self.apps,
-            &self.st.list("tileOrder"),
-            &self.st.list("tilesHidden"),
-        );
+        let hidden: Vec<String> = self
+            .apps
+            .iter()
+            .map(|a| a.id.clone())
+            .filter(|id| !self.st.has_tile(id))
+            .collect();
+        self.home
+            .arrange(&self.apps, &self.st.list("tileOrder"), &hidden);
         self.wall
             .set_rate(self.st.pref("speed", "1").parse().unwrap_or(1.0));
         if self.st.flag("liveWallpaper", true) || self.saver {
@@ -704,7 +715,11 @@ impl App {
             };
             Value::Obj([(key.to_owned(), Value::Arr(all.iter().map(pick).collect()))].into())
         };
-        let apps = list("/apps", "apps", &["id", "title", "icon", "color"]);
+        let apps = list(
+            "/apps",
+            "apps",
+            &["id", "title", "icon", "color", "optional"],
+        );
         // Never the address: it may hold a password.
         let cameras = list("/cameras", "cameras", &["id", "name", "ptz", "warm"]);
         let text = format!(
@@ -772,7 +787,7 @@ impl App {
 
     fn camera_failed(&mut self) {
         self.close_camera();
-        self.serve(Some(Request::Toast("Camera not reachable".into())));
+        self.serve(Some(Request::Toast("Camera Not Available".into())));
     }
 
     fn close_camera(&mut self) {

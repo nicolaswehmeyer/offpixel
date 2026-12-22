@@ -68,7 +68,10 @@ pub fn apps(apps: &Value, cameras: &Value) -> Vec<App> {
         })
         .filter(|a| !a.id.is_empty() && a.id != crate::APP_ID)
         .collect();
-    let rank = |a: &App| FIRST.iter().position(|f| *f == a.id).unwrap_or(FIRST.len());
+    let rank = |a: &App| match FIRST.iter().position(|f| *f == a.id) {
+        Some(i) => i,
+        None => FIRST.len() + usize::from(a.id.starts_with("com.webos.")), // what belongs to the TV goes last
+    };
     out.sort_by_cached_key(|a| (rank(a), a.name.to_lowercase()));
     out.extend(list(cameras).iter().map(|c| App {
         id: format!("{CAMERA}{}", text(c, "id")),
@@ -292,10 +295,10 @@ impl Home {
         };
         let mut labels = vec!["Open", "Move"];
         if running {
-            labels.insert(1, "Quit");
+            labels.insert(1, "Close");
         }
         if camera(id).is_none() {
-            labels.push("Remove from home");
+            labels.push("Remove from Home Screen");
         }
         labels
     }
@@ -455,19 +458,18 @@ impl Home {
         self.reset();
         match label {
             "Open" => self.open(),
-            "Quit" => {
+            "Close" => {
                 self.net.get(&format!("/app/close?id={id}"));
                 None
             }
-            "Remove from home" => {
-                let mut hidden = st.list("tilesHidden");
-                hidden.push(id);
-                let hidden = Value::Arr(hidden.into_iter().map(Value::Str).collect());
+            "Remove from Home Screen" => {
+                let (key, list) = st.set_tile(&id, false);
+                let list = Value::Arr(list.into_iter().map(Value::Str).collect());
                 self.net
-                    .save_prefs(&format!("{{\"tilesHidden\":{}}}", json(&hidden)));
-                st.prefs.insert("tilesHidden".into(), hidden);
+                    .save_prefs(&format!("{{\"{key}\":{}}}", json(&list)));
+                st.prefs.insert(key.into(), list);
                 Some(Request::Toast(
-                    "Removed. Settings > Home screen > Apps brings it back.".into(),
+                    "Removed. To add it again: Settings > Home Screen > Apps".into(),
                 ))
             }
             _ => {
@@ -534,9 +536,9 @@ impl Home {
             .get(&format!("/set?night={}", if on { "on" } else { "off" }));
         Some(Request::Toast(
             if on {
-                "Night mode on: warm and dimmed"
+                "Night Mode On"
             } else {
-                "Night mode off"
+                "Night Mode Off"
             }
             .into(),
         ))
@@ -790,8 +792,8 @@ impl Home {
                     Entry::Input(label, _) => (Icon::Input, label.as_str()),
                     Entry::LiveTv => (Icon::LiveTv, "Live TV"),
                     Entry::Brightness => (Icon::Sun, "Brightness"),
-                    Entry::Night => (Icon::Moon, "Night mode"),
-                    Entry::ScreenOff => (Icon::Power, "Screen off"),
+                    Entry::Night => (Icon::Moon, "Night Mode"),
+                    Entry::ScreenOff => (Icon::Power, "Screen Off"),
                     _ => (Icon::Gear, "Settings"),
                 };
                 g.icon(icon, 36, row.x + 42.0, row.mid(), ink.a(0.92));
@@ -851,7 +853,7 @@ impl Home {
         }
         let labels = self.context_labels(st);
         let tile = &self.tiles[self.at];
-        let (w, h) = (330.0, 24.0 + labels.len() as f32 * 72.0);
+        let (w, h) = (470.0, 24.0 + labels.len() as f32 * 72.0);
         let (cx, bottom) = (tile.x.x + TILE_W / 2.0, tile.y.x - 26.0);
         let r = rect((cx - w / 2.0).clamp(40.0, W - 40.0 - w), bottom - h, w, h);
         let mut hits = Vec::new();

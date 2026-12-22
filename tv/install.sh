@@ -37,6 +37,7 @@ rm -rf "$APP/assets.new"; cp -R app/assets "$APP/assets.new"
 for own in tiles aerials fonts/local; do
     [ -d "$APP/assets/$own" ] && [ ! -d "$APP/assets.new/$own" ] && mv "$APP/assets/$own" "$APP/assets.new/$own"
 done
+[ -f "$APP/assets/start.png" ] && mv "$APP/assets/start.png" "$APP/assets.new/"
 rm -rf "$APP/assets"; mv "$APP/assets.new" "$APP/assets"
 put app/appinfo.json "$APP/appinfo.json" 644
 put app/icon.png "$APP/icon.png" 644
@@ -59,6 +60,7 @@ sync
 if [ "$1" = --restart ]; then
     for p in $(pidof oxo-launchd) $(pidof oxo-gl); do kill -9 "$p"; done
     sleep 1
+    umount /usr/bin/com.webos.app.home 2>/dev/null || true # it still shows the old program
     "$BREW/init.d/oxohome"
     "$BREW/init.d/oxolight"
 fi

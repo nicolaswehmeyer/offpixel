@@ -11,8 +11,10 @@
 <header data-tauri-drag-region>
   <img src="lockup.svg" alt="Oxolight" width="128" height="28" data-tauri-drag-region>
   <nav>
+    <button class="link new" id="update" hidden></button>
     <button class="link" id="details-toggle" aria-expanded="false">Details</button>
     <button class="link" data-page="https://github.com/nicolaswehmeyer/oxolight#how-it-works">How it works</button>
+    <button class="link" data-page="https://github.com/nicolaswehmeyer/oxolight/blob/main/DISCLAIMER.md">Disclaimer</button>
   </nav>
 </header>
 
@@ -56,7 +58,7 @@
       <div>
         <h1 id="consent-title"></h1>
         <p id="consent-text"></p>
-        <label><input type="checkbox" id="own"> <span>This is my own TV. I know that LG may refuse warranty for changed software.</span></label>
+        <label><input type="checkbox" id="own"> <span>This is my own TV. I do this at my own risk and have read the <button type="button" class="link inline" data-page="https://github.com/nicolaswehmeyer/oxolight/blob/main/DISCLAIMER.md">disclaimer</button>.</span></label>
         <label id="agree-row"><input type="checkbox" id="agree"> <span>Download the packages on the right from their authors and use them under their licences.</span></label>
         <label><input type="checkbox" id="block" checked> <span>Block LG's system updates. They would remove Oxolight.</span></label>
       </div>
@@ -68,6 +70,8 @@
     </menu>
   </form>
 </dialog>
+
+<input type="file" id="logo-file" accept="image/png" hidden>
 
 <dialog id="chooser">
   <form method="dialog">

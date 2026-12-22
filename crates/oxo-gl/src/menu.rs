@@ -434,6 +434,9 @@ impl Menu {
     fn set(&mut self, key: &str, value: &str, row: &Row, st: &mut State) {
         if let Some(pref) = key.strip_prefix("local/") {
             st.prefs.insert(pref.into(), Value::Str(value.into()));
+            if pref == "language" {
+                crate::lang::choose(value); // before the page is drawn again
+            }
             self.net.save_prefs(&format!("{{\"{pref}\":\"{value}\"}}"));
         } else {
             st.values.insert(key.into(), value.into());
@@ -557,13 +560,8 @@ impl Menu {
                 self.save_list("aerialsOff", off, st);
             }
             Do::Tile(id) => {
-                let mut hidden = st.list("tilesHidden");
-                if hidden.contains(&id) {
-                    hidden.retain(|h| *h != id);
-                } else {
-                    hidden.push(id);
-                }
-                self.save_list("tilesHidden", hidden, st);
+                let (key, list) = st.set_tile(&id, !st.has_tile(&id));
+                self.save_list(key, list, st);
             }
             Do::Edit(field) => {
                 let text = st.form.get(field).cloned().unwrap_or_default();

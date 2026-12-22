@@ -13,18 +13,19 @@ Oxolight replaces the home screen of LG webOS TVs. It has no ads, no recommendat
 native program written in Rust, not a web page: on the test TV it uses 12 MB of memory and 0.4 % of one processor
 core while a 4K video runs behind it.
 
-![Settings, page Picture and display](docs/images/settings.jpg)
+![Settings, page Picture](docs/images/settings.jpg)
 
 **What you get**
 
-- Your installed apps in the order you like. Hold OK to move or remove a tile.
+- Your installed apps in the order you like. Hold OK to move or remove one.
+- New apps come from LG's app store, which has a tile of its own. What you install there appears on the Home Screen.
 - Inputs, brightness, night mode and screen off in one small menu next to the clock.
 - Picture, sound, network and system settings in one place, including the ones LG hides several levels deep.
 - A night mode that dims and warms the picture at sunset or at fixed times.
 - Network cameras as tiles, and your own videos as moving background and screensaver, if you want them.
 - Switches for LG services you do not use. Everything stays on until you turn it off.
 
-The interface speaks English and German and follows the language of the TV.
+The interface is available in English and German. It follows the TV, or you choose under Settings, General, Language.
 
 ## Will it work on my TV?
 
@@ -40,8 +41,8 @@ gap in LG's software. That gap is open on many TVs and closed on some.
 
 If you try it on a TV that is not confirmed yet, please [tell us how it went](../../issues/new/choose).
 
-**So far one TV has been tested.** Rooting itself is done by [SlopBro](https://github.com/throwaway96/slopbro), whose
-authors report success on webOS 4 to 11. The steps after that were run end to end on the TV above.
+**So far one TV has been tested,** with every step from rooting to removal. Rooting itself is done by
+[SlopBro](https://github.com/throwaway96/slopbro), whose author reports success on webOS 4 to 11.
 
 ## Install
 
@@ -75,8 +76,9 @@ A TV that is rooted already skips the first half.
 partition is not changed. A small program takes the place of LG's home screen each time the TV starts, by covering
 one file in memory. [docs/home-screen.md](docs/home-screen.md) has the details, and what turned out not to work.
 
-**On your network** Oxolight talks to nobody. There is no telemetry and no update check. The control service on the TV
-listens to the TV itself only and refuses requests from web pages.
+**On your network** the TV talks to nobody because of Oxolight, except to cameras and videos you add yourself. There is no
+telemetry. The Mac app asks GitHub for a newer version when it opens. The control service on the TV listens to the TV
+itself only and refuses requests from web pages.
 
 ### Software by others
 
@@ -91,6 +93,17 @@ their authors, and stops if a checksum does not match.
 
 Oxolight stands on the work of these people. If it is useful to you, consider supporting them.
 
+## Updates
+
+When the app opens, it looks at two things: whether there is a newer release here, and which version is on your TV.
+
+1. If there is a newer release, **Get version ...** appears at the top. One click downloads it, checks that it is signed by
+   the same developer and notarized by Apple, and starts it.
+2. If your TV has an older version than the app, the button says **Update**. That takes a few seconds and keeps your
+   settings.
+
+Nothing is installed without your click, and the TV never updates itself.
+
 ## Going back
 
 Open the app and choose **Remove from TV**. The TV restarts with LG's software and starts
@@ -99,7 +112,7 @@ remove it in its own settings. If the TV ever starts without a usable screen, se
 
 ## Good to know
 
-- **Do this with your own TV only.** Changing the software may cost you LG's warranty for it.
+- **Do this with your own TV only.** Changing the software may cost you the warranty.
 - **LG updates remove root.** The installer blocks them unless you uncheck that box. Without them you also miss LG's
   security fixes, so keep the TV in a network you trust.
 - **Do not install LG's Developer Mode app** on a rooted TV. It can delete homebrew at the next start.
@@ -129,6 +142,9 @@ build/app.sh          # the Mac app
 | `docs` | How things work, and what was learned the hard way |
 
 ## Legal
+
+**Oxolight is a private hobby project. It is not commercial: nobody earns anything with it, and there is no support to rely on.
+You use it at your own risk.** Please read the [disclaimer](DISCLAIMER.md) before you change your TV.
 
 Oxolight is licensed under [Apache-2.0](LICENSE). Its interface font is Hanken Grotesk, under the SIL Open Font License.
 

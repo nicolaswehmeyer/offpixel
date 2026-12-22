@@ -85,7 +85,11 @@ impl Link {
 fn main() {
     let name = std::env::args().next().unwrap_or_default();
     if name.ends_with(STOCK_HOME) {
-        return home_key();
+        let why = std::env::args().nth(1).unwrap_or_default();
+        if !is_preload(&why) {
+            home_key();
+        }
+        return;
     }
     if std::env::args().nth(1).as_deref() == Some(CONTROL) {
         // Go down with the daemon, or its successor would find the port taken.
@@ -121,6 +125,16 @@ fn main() {
         let (link, player) = (link.clone(), player.clone());
         std::thread::spawn(move || serve(ui, link, player));
     }
+}
+
+/// webOS also starts its home in the background, to have it ready. Nobody has pressed anything then, and coming
+/// forward would push aside the app somebody is using.
+fn is_preload(launch: &str) -> bool {
+    let Ok(launch) = oxo_json::parse(launch) else {
+        return false;
+    };
+    let text = |k: &str| launch.get(k).and_then(|v| v.as_str()).unwrap_or("");
+    text("reason") == "preload" || !text("preload").is_empty()
 }
 
 const CONTROL: &str = "--control";
@@ -310,7 +324,18 @@ fn is_valid_app_id(id: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_nothing, is_valid_app_id, launch_request};
+    use super::{is_nothing, is_preload, is_valid_app_id, launch_request};
+
+    #[test]
+    fn only_people_bring_the_home_screen_forward() {
+        // As webOS 6.5 passes them.
+        let key = r#"{"event":"launch","reason":"hotKey","parameters":{"launchType":"homeKey"}}"#;
+        let preload = r#"{"parameters":{},"reason":"preload","event":"launch","preload":"full"}"#;
+        assert!(!is_preload(key));
+        assert!(!is_preload(r#"{"event":"launch","reason":"undefined"}"#));
+        assert!(!is_preload(""));
+        assert!(is_preload(preload));
+    }
 
     #[test]
     fn an_empty_screen_counts_only_while_the_tv_is_on() {

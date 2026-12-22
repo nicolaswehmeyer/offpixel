@@ -14,6 +14,7 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
+      - run: tools/set-version.sh
   package:
     runs-on: ubuntu-latest
     steps:

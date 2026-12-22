@@ -9,6 +9,7 @@ const USAGE: &str = "usage:
   oxo-install find                    TVs on this network
   oxo-install status <ip>             how far a TV is
   oxo-install install <ip> <package>  install oxolight-tv.tar.gz, rooting the TV first if needed
+  oxo-install logo <ip> [picture.png] show this picture at startup, or the Oxolight logo again
   oxo-install uninstall <ip>          bring LG's home screen back";
 
 fn main() -> ExitCode {
@@ -30,6 +31,12 @@ fn main() -> ExitCode {
             .and_then(|ip| inspect(ip, &data_dir()))
             .map(|tv| println!("{tv:#?}")),
         ["install", ip, package] => address(ip).and_then(|ip| install(ip, package)),
+        ["logo", ip, ref png @ ..] if png.len() < 2 => address(ip).and_then(|ip| {
+            let png = png.first().map(std::fs::read).transpose();
+            let png = png.map_err(|e| e.to_string())?;
+            let tv = inspect(ip, &data_dir())?;
+            installer("").startup_logo(&tv, png.as_deref())
+        }),
         ["uninstall", ip] => address(ip).and_then(|ip| {
             let tv = inspect(ip, &data_dir())?;
             installer("").uninstall(&tv)

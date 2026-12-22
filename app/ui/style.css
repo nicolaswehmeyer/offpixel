@@ -37,6 +37,8 @@ header { display: flex; justify-content: space-between; align-items: end; paddin
 header nav { display: flex; gap: 24px; }
 .link { color: var(--soft); }
 .link:hover { color: var(--ink); }
+.link.new { color: var(--ink); font-weight: 600; }
+.link.inline { text-decoration: underline; text-underline-offset: 2px; }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; border-radius: 4px; }
 
 main { display: grid; justify-items: center; align-content: center; text-align: center; }

@@ -204,6 +204,14 @@ impl Image {
         Image { w, h, px }
     }
 
+    /// Shrink to fit into `w` x `h`, keeping the proportions.
+    pub fn fit(self, w: i32, h: i32) -> Image {
+        let scale = (w as f32 / self.w as f32).min(h as f32 / self.h as f32);
+        let size = |v: i32| ((v as f32 * scale) as i32).max(1);
+        let (w, h) = (size(self.w), size(self.h));
+        self.shrink(w, h)
+    }
+
     /// A tiny, heavily blurred version; stretched over the screen it is the frosted backdrop of a panel.
     pub fn backdrop(&self) -> Image {
         const W: usize = 96;
