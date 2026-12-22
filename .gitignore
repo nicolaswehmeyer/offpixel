@@ -1,0 +1,19 @@
+target/
+/dist/
+.env
+*.key
+/private/
+.DS_Store
+# Cross-build caches
+/build/cargo-home/
+/build/rustup-home/
+# Pictures and fonts that belong to others; for one's own TV only
+/crates/oxo-gl/assets/tiles/
+/crates/oxo-gl/assets/fonts/local/
+/crates/oxo-gl/assets/aerials/
+/app/src-tauri/target/
+/app/src-tauri/gen/
+
+# Notes for local tools
+/AGENTS.md
+/CLAUDE.md

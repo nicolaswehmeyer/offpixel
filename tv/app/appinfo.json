@@ -1,0 +1,14 @@
+{
+  "id": "org.webosbrew.oxolight",
+  "title": "Oxolight",
+  "vendor": "Oxolight",
+  "version": "0.1.0",
+  "type": "native",
+  "main": "oxo-gl",
+  "icon": "icon.png",
+  "largeIcon": "icon.png",
+  "bgColor": "#000000",
+  "noSplashOnLaunch": true,
+  "spinnerOnLaunch": false,
+  "nativeLifeCycleInterfaceVersion": 2
+}

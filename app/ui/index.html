@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Oxolight</title>
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body data-state="searching">
+
+<header data-tauri-drag-region>
+  <img src="lockup.svg" alt="Oxolight" width="128" height="28" data-tauri-drag-region>
+  <nav>
+    <button class="link" id="details-toggle" aria-expanded="false">Details</button>
+    <button class="link" data-page="https://github.com/nicolaswehmeyer/oxolight#how-it-works">How it works</button>
+  </nav>
+</header>
+
+<main>
+  <button id="patch" disabled>
+    <span class="disc mac"></span>
+    <span class="disc tv"></span>
+    <span id="patch-label"></span>
+  </button>
+  <h1 id="headline" aria-live="polite">Looking for your TV</h1>
+  <p id="message" aria-live="polite">It has to be on, and in the same network as this Mac.</p>
+  <p id="actions"></p>
+</main>
+
+<footer>
+  <section>
+    <h2>TV</h2>
+    <p id="fact-tv">&nbsp;</p>
+    <button class="link" id="choose">Choose another</button>
+  </section>
+  <section>
+    <h2>System</h2>
+    <p id="fact-system">&nbsp;</p>
+    <p class="note" id="fact-support"></p>
+  </section>
+  <section>
+    <h2>Access</h2>
+    <p id="fact-access">&nbsp;</p>
+    <p class="note" id="fact-access-note"></p>
+  </section>
+</footer>
+
+<aside id="details" hidden>
+  <h2>Details</h2>
+  <pre id="log"></pre>
+</aside>
+
+<dialog id="consent">
+  <form method="dialog">
+    <div class="columns">
+      <div>
+        <h1 id="consent-title"></h1>
+        <p id="consent-text"></p>
+        <label><input type="checkbox" id="own"> <span>This is my own TV. I know that LG may refuse warranty for changed software.</span></label>
+        <label id="agree-row"><input type="checkbox" id="agree"> <span>Download the packages on the right from their authors and use them under their licences.</span></label>
+        <label><input type="checkbox" id="block" checked> <span>Block LG's system updates. They would remove Oxolight.</span></label>
+      </div>
+      <div id="right"></div>
+    </div>
+    <menu>
+      <button value="cancel" class="plain">Cancel</button>
+      <button value="go" class="solid" id="go" disabled>Continue</button>
+    </menu>
+  </form>
+</dialog>
+
+<dialog id="chooser">
+  <form method="dialog">
+    <h1>Choose a TV</h1>
+    <ul id="tvs"></ul>
+    <label class="field">Address
+      <input id="address" inputmode="decimal" placeholder="Shown on the TV under Network" spellcheck="false" autocomplete="off">
+    </label>
+    <menu>
+      <button value="cancel" class="plain">Cancel</button>
+      <button value="search" class="plain">Search again</button>
+      <button value="use" class="solid" id="use">Use this address</button>
+    </menu>
+  </form>
+</dialog>
+
+</body>
+</html>

@@ -1,0 +1,24 @@
+name: It works, or does not, on my TV
+description: Tell others what to expect of a model or webOS version
+title: "TV: "
+labels: [tv]
+body:
+  - type: input
+    id: model
+    attributes: { label: Model, placeholder: OLED65C17LB }
+    validations: { required: true }
+  - type: input
+    id: webos
+    attributes: { label: webOS version, description: Shown in the app under System, placeholder: 6.5.3 }
+    validations: { required: true }
+  - type: dropdown
+    id: result
+    attributes:
+      label: Result
+      options: [Works, Works with problems, Rooting failed, Installation failed, Black screen]
+    validations: { required: true }
+  - type: textarea
+    id: details
+    attributes:
+      label: What happened
+      description: In the app, open Details and paste the text. It contains the TV's address in your network, nothing else about you.

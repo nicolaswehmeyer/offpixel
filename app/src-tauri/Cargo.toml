@@ -1,0 +1,27 @@
+[package]
+name = "oxolight-app"
+description = "Oxolight for Mac: sets up an LG TV over the local network"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+
+# Apart from the TV's workspace, which stays free of outside dependencies.
+[workspace]
+
+[[bin]]
+name = "Oxolight"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+oxo-install = { path = "../../crates/oxo-install" }
+serde = { version = "1", features = ["derive"] }
+tauri = { version = "2", features = [] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true

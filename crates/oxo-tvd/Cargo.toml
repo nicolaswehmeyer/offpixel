@@ -1,0 +1,13 @@
+[package]
+name = "oxo-tvd"
+description = "Oxolight's control service on the TV: settings, schedule, apps and inputs over loopback HTTP"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+oxo-json = { path = "../oxo-json" }
+
+[[bin]]
+name = "oxo-tvd"
+path = "src/main.rs"

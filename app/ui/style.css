@@ -1,0 +1,174 @@
+/* One grid for everything: 40 px margins, three columns with 24 px gutters, 8 px steps. */
+:root {
+  --ground: #0b0b0c;
+  --raised: #19191b;
+  --line: rgba(255, 255, 255, .13);
+  --ink: #fff;
+  --soft: rgba(255, 255, 255, .62);
+  --size: 216px;
+  /* Distance of the two discs. One radius apart they form the mark. */
+  --apart: 176px;
+  --turn: 0deg;
+  --scale: 1;
+  --ease: cubic-bezier(.3, .7, .1, 1);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; margin: 0; }
+
+body {
+  height: 100vh;
+  display: grid;
+  grid-template-rows: 80px 1fr 136px;
+  background: var(--ground);
+  color: var(--ink);
+  font: 13px/20px -apple-system, system-ui, sans-serif;
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: default;
+  overflow: hidden;
+}
+
+button, input { font: inherit; color: inherit; }
+button { border: 0; background: none; padding: 0; }
+[hidden] { display: none !important; }
+
+header { display: flex; justify-content: space-between; align-items: end; padding: 0 40px; }
+header nav { display: flex; gap: 24px; }
+.link { color: var(--soft); }
+.link:hover { color: var(--ink); }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; border-radius: 4px; }
+
+main { display: grid; justify-items: center; align-content: center; text-align: center; }
+main h1 { font-size: 24px; line-height: 32px; font-weight: 600; letter-spacing: -.01em; margin-top: 24px; }
+#message { color: var(--soft); max-width: 440px; min-height: 40px; margin-top: 4px; }
+#actions { display: flex; gap: 24px; height: 20px; margin-top: 8px; }
+
+/* The mark is the button. Two lights, this Mac and the TV; where they cross it is dark. */
+#patch {
+  position: relative;
+  width: 440px;
+  height: 232px;
+  isolation: isolate;
+  background: var(--ground);
+  border-radius: 116px;
+  transform: rotate(var(--turn)) scale(var(--scale));
+  transition: transform 1s var(--ease);
+}
+.disc {
+  position: absolute;
+  top: 8px;
+  left: calc(50% - var(--size) / 2);
+  width: var(--size);
+  height: var(--size);
+  border-radius: 50%;
+  background: #fff;
+  mix-blend-mode: difference;
+  transition: transform .9s var(--ease), opacity .5s;
+}
+.mac { transform: translateX(calc(var(--apart) / -2)); }
+.tv { transform: translateX(calc(var(--apart) / 2)); }
+#patch-label {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: -.01em;
+  mix-blend-mode: difference;
+}
+
+[data-state=searching] { --apart: 224px; }
+[data-state=searching] .tv, [data-state=none] .tv { opacity: .14; }
+[data-state=searching] .tv { animation: breathe 2.4s ease-in-out infinite alternate; }
+[data-state=none] { --apart: 224px; }
+@keyframes breathe { to { opacity: .34; } }
+
+[data-state=ready] { --apart: 128px; }
+[data-state=ready] #patch:hover { --apart: 116px; }
+[data-state=ready] #patch:active { --apart: 104px; }
+[data-state=done] { --apart: 108px; --turn: -45deg; --scale: .76; }
+[data-state=failed] { --apart: 224px; }
+[data-state=failed] .tv { opacity: .34; }
+
+footer {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 24px;
+  padding: 0 40px;
+}
+footer section { border-top: 1px solid var(--line); padding-top: 12px; }
+h2 { font-size: 11px; line-height: 16px; font-weight: 500; color: var(--soft); }
+footer p { font-size: 15px; line-height: 24px; }
+footer .note { font-size: 12px; line-height: 16px; color: var(--soft); }
+footer .link { font-size: 12px; line-height: 16px; }
+
+#details {
+  position: fixed;
+  inset: 80px 0 0;
+  background: var(--ground);
+  padding: 24px 40px 40px;
+}
+pre {
+  margin-top: 8px;
+  height: calc(100% - 16px);
+  overflow: auto;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  font: 12px/18px ui-monospace, Menlo, monospace;
+  color: var(--soft);
+  white-space: pre-wrap;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+dialog {
+  margin: auto;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--raised);
+  color: var(--ink);
+  padding: 32px;
+  width: 760px;
+}
+dialog::backdrop { background: rgba(0, 0, 0, .6); }
+dialog h1 { font-size: 20px; line-height: 28px; font-weight: 600; letter-spacing: -.01em; }
+.columns { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; min-height: 280px; }
+.columns p { color: var(--soft); margin: 8px 0 16px; }
+label { display: grid; grid-template-columns: 16px 1fr; gap: 10px; padding: 8px 0; }
+input[type=checkbox] { width: 16px; height: 16px; margin: 2px 0; accent-color: #fff; }
+
+dl, #right ol { padding: 0; list-style: none; }
+#right li, #tvs li { border-top: 1px solid var(--line); padding: 12px 0; }
+#right li:last-child { border-bottom: 1px solid var(--line); }
+#right b { font-weight: 600; }
+#right li p { margin: 0; }
+#right .link { font-size: 12px; }
+
+menu { display: flex; justify-content: end; gap: 8px; padding: 24px 0 0; }
+.plain, .solid { height: 32px; padding: 0 16px; border-radius: 16px; font-weight: 500; }
+.plain { background: rgba(255, 255, 255, .1); }
+.solid { background: #fff; color: #000; }
+.solid:disabled { opacity: .3; }
+
+#chooser { width: 440px; }
+#tvs { list-style: none; padding: 0; margin: 16px 0; }
+#tvs button { display: flex; justify-content: space-between; width: 100%; }
+#tvs span { color: var(--soft); }
+.field { display: block; color: var(--soft); }
+.field input {
+  display: block;
+  width: 100%;
+  height: 32px;
+  margin-top: 4px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--ground);
+  color: var(--ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before { transition: none !important; animation: none !important; }
+}

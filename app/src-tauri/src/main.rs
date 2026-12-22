@@ -1,0 +1,178 @@
+//! The Mac app: a window around `oxo-install`. Everything that touches the TV happens there.
+
+use oxo_install::{data_dir, find, inspect, packages, support, Access, Event, Installer, Options};
+use serde::Serialize;
+use std::net::Ipv4Addr;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use tauri::{AppHandle, Emitter, Manager};
+
+/// One TV, one job at a time.
+static BUSY: AtomicBool = AtomicBool::new(false);
+
+#[derive(Serialize)]
+struct Found {
+    ip: Ipv4Addr,
+    version: String,
+}
+
+#[derive(Serialize)]
+struct Tv {
+    ip: Ipv4Addr,
+    version: String,
+    support: String,
+    access: String,
+    model: Option<String>,
+    installed: Option<String>,
+}
+
+#[derive(Serialize)]
+struct Package {
+    name: &'static str,
+    version: &'static str,
+    author: &'static str,
+    licence: &'static str,
+    purpose: &'static str,
+    home: &'static str,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(tag = "kind", content = "text", rename_all = "lowercase")]
+enum Progress {
+    Step(String),
+    Ask(&'static str),
+    Log(String),
+}
+
+/// Everything here waits for the network, so it runs beside the window's thread.
+async fn beside<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(work)
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn find_tvs() -> Result<Vec<Found>, String> {
+    beside(|| {
+        let found = find::find().into_iter();
+        Ok(found.map(|(ip, version)| Found { ip, version }).collect())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn look_at(ip: Ipv4Addr) -> Result<Tv, String> {
+    beside(move || {
+        let tv = inspect(ip, &data_dir())?;
+        Ok(Tv {
+            ip,
+            support: format!("{:?}", support(&tv.version)),
+            access: format!("{:?}", tv.access),
+            version: tv.version,
+            model: tv.model,
+            installed: tv.installed,
+        })
+    })
+    .await
+}
+
+/// The software by others that this TV and this Mac need; nothing for a TV that is rooted already.
+#[tauri::command]
+async fn needed_packages(stock: bool) -> Result<Vec<Package>, String> {
+    beside(move || {
+        let all = if stock { packages::needed() } else { Vec::new() };
+        let show = |p: packages::Package| Package {
+            name: p.name,
+            version: p.version,
+            author: p.author,
+            licence: p.licence,
+            purpose: p.purpose,
+            home: p.home,
+        };
+        Ok(all.into_iter().map(show).collect())
+    })
+    .await
+}
+
+fn with_installer<T>(
+    app: &AppHandle,
+    work: impl FnOnce(&Installer) -> Result<T, String>,
+) -> Result<T, String> {
+    if BUSY.swap(true, Ordering::SeqCst) {
+        return Err("Already at work.".into());
+    }
+    let emit = |event: Event| {
+        let progress = match event {
+            Event::Step(step) => Progress::Step(format!("{step:?}")),
+            Event::Ask(text) => Progress::Ask(text),
+            Event::Log(line) => Progress::Log(line),
+        };
+        let _ = app.emit("progress", progress);
+    };
+    let payload = app
+        .path()
+        .resource_dir()
+        .map(|dir| dir.join("oxolight-tv.tar.gz"))
+        .unwrap_or_else(|_| PathBuf::new());
+    let done = work(&Installer {
+        dir: data_dir(),
+        payload,
+        emit: &emit,
+    });
+    BUSY.store(false, Ordering::SeqCst);
+    done
+}
+
+#[tauri::command]
+async fn patch(app: AppHandle, ip: Ipv4Addr, block_updates: bool, agreed: bool) -> Result<(), String> {
+    beside(move || {
+        with_installer(&app, |installer| {
+            let tv = inspect(ip, &installer.dir)?;
+            if tv.access == Access::Stock && !agreed {
+                return Err("Rooting needs your consent to the packages by others.".into());
+            }
+            installer.install(&tv, &Options { block_updates })
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+async fn remove(app: AppHandle, ip: Ipv4Addr) -> Result<(), String> {
+    beside(move || {
+        with_installer(&app, |installer| {
+            let tv = inspect(ip, &installer.dir)?;
+            installer.uninstall(&tv)
+        })
+    })
+    .await
+}
+
+/// Project pages only; the window itself never leaves the app.
+#[tauri::command]
+fn open_page(url: &str) -> Result<(), String> {
+    if !url.starts_with("https://github.com/") {
+        return Err("not a project page".into());
+    }
+    std::process::Command::new("/usr/bin/open")
+        .arg(url)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+fn main() {
+    tauri::Builder::default()
+        .invoke_handler(tauri::generate_handler![
+            find_tvs,
+            look_at,
+            needed_packages,
+            patch,
+            remove,
+            open_page
+        ])
+        .run(tauri::generate_context!())
+        .expect("the window could not be opened");
+}

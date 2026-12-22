@@ -1,0 +1,52 @@
+# The home screen
+
+How Oxolight takes the place of LG's home screen, and what did not work.
+
+## In LG's place
+
+LG's home, `com.webos.app.home`, is a **native program**: `"type": "native"`, main
+`/usr/bin/com.webos.app.home`. The hook `tv/init.d/oxohome` covers that file with our daemon's binary
+(`oxo-launchd`) by a bind mount. Nothing on the system partition changes; without the hook the next boot
+has LG's home back.
+
+## Who does what
+
+- **Power-on.** webOS starts what it always starts. The hooks run at about 40 s; the daemon sees an empty
+  screen, waits two seconds for anything else that wants it (an HDMI input, say) and launches Oxolight.
+- **Home key.** webOS runs "its" home, which is now our binary. Called under that name it sends one datagram
+  to `/tmp/oxolight-home.sock` and exits. The daemon tells the UI, the UI raises its own window. If the UI is
+  gone, or not in front within 1.2 s, the daemon launches it. Inside Oxolight the key closes whatever is open.
+- **Safety net.** Screen empty or on the stock home for 6 s while the TV is on: launch Oxolight.
+- **Standby.** webOS closes the UI itself when it suspends; the daemon launches it again on wake-up.
+
+Measured on an OLED C1 with webOS 6.5.3: 46 s from power to the home screen after a cold start, about 2 s after
+waking from standby, 0.6 to 0.7 s from Netflix, YouTube and HDMI 1 back to the home screen, same process.
+
+## What cannot go, and why
+
+| Part | Why it stays |
+|---|---|
+| kernel, drivers, `surface-manager` | the only way to the panel; it owns the video planes |
+| `sam` | starts apps in their jails; Netflix and the others do not run without it |
+| `umediaserver`, `pqcontroller`, `audiod` | hardware video, picture and sound (ARC) |
+| `legacy-broadcast`, `utp` | HDMI inputs run through them and stay black without |
+| `WebAppMgr` | web apps, among them the page behind AirPlay |
+| `tvpowerd`, `eim`, input services | power, inputs, remote |
+
+About 38 s of the cold start are this base; our hooks cannot run earlier. LG's own quick start skips it by
+suspending instead.
+
+## Dead ends
+
+- **Oxolight as the last input** (`/var/lib/eim/lastinput`), so that `bootd` starts it: `bootd` does so at
+  13 s, before sideloaded apps can run. SAM then believes it is running and refuses every later launch; the
+  screen stays black until `systemctl restart sam`. The entry has to stay `com.webos.app.home`.
+- **A web page as the home app.** Works, but costs a browser process and a restart of the app manager at boot.
+- **A setting for the home app.** There is none.
+- **Drawing without the GPU.** Windows with plain shared memory (`wl_shm`) are accepted and composited, but never reach the
+  panel. Only surfaces drawn with OpenGL ES do. SDL2, which is part of webOS, takes care of the rest of what LG's
+  window manager expects of an app.
+
+## Recovery
+
+See [recovery.md](recovery.md).

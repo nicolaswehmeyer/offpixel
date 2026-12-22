@@ -1,0 +1,11 @@
+#!/bin/sh
+# Oxolight in the place of LG's home screen. LG's is a native program; this puts our daemon's binary over it,
+# for as long as the TV is on. webOS runs it on every press of the Home key, and it does nothing but call
+# Oxolight to the front (docs/home-default.md). After power-on the daemon does that by itself.
+SRC=/var/lib/webosbrew/oxolight/oxo-launchd
+DST=/usr/bin/com.webos.app.home
+[ -x "$SRC" ] && [ -f "$DST" ] || exit 0
+grep -q " $DST " /proc/mounts || mount --bind "$SRC" "$DST"
+# LG's own is already running, restored from the boot snapshot.
+for p in $(pidof com.webos.app.home); do kill "$p"; done
+exit 0

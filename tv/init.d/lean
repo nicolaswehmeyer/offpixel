@@ -1,0 +1,93 @@
+#!/bin/sh
+# Keep LG software that nobody here uses out of memory. Nothing is written to the system partition:
+# units are masked at runtime, binaries and services covered by bind mounts, so a reboot without this
+# hook brings everything back.
+#
+# Nothing is off until the user says so, in Settings > Homebrew or by hand in /var/lib/webosbrew/lean.conf
+# ({"cloud": true, ...} switches the cloud off); run the script again to apply. What each group is for:
+#   cloud      LG cloud, ThinQ home dashboard, remote logging, Alexa adapter
+#   ai         neural picture/sound analysis (only used by the AI modes, which override our picture)
+#   sharing    Miracast and DLNA rendering. AirPlay, casting and USB playback stay
+#   camera     USB camera service
+#   btaudio    Bluetooth headphones and speakers
+#   homekit    the TV in Apple Home
+# Left alone on purpose: AirPlay, voice (YouTube voice search), app updates (sdx, appinstalld), and the
+# tuner services: the HDMI inputs run through legacy-broadcast and stay black without it.
+
+# At boot the home screen goes first; stopping services takes a while.
+if [ -z "$LEAN_NOW" ] && [ "$(cut -d. -f1 /proc/uptime)" -lt 120 ]; then
+    ( sleep 25; LEAN_NOW=1 setsid sh "$0" ) >/dev/null 2>&1 </dev/null &
+    exit 0
+fi
+
+CONF=/var/lib/webosbrew/lean.conf
+EMPTY=/var/lib/webosbrew/empty
+STUB=/var/lib/webosbrew/bin/stub.sh
+[ -f "$CONF" ] || echo '{"cloud":false,"ai":false,"sharing":false,"camera":false,"btaudio":false,"homekit":false}' > "$CONF"
+mkdir -p "$EMPTY"
+[ -x "$STUB" ] || { printf '#!/bin/sh\nexit 0\n' > "$STUB"; chmod +x "$STUB"; }
+
+on() { grep -q "\"$1\": *true" "$CONF"; }
+mounted() { grep -q " $1 " /proc/mounts; }
+masked() { [ "$(readlink "/run/systemd/system/$1.service")" = /dev/null ]; }
+
+# Only units we masked ourselves are ever started again: a blanket start once pulled in LG's
+# broadcast-conf-downloader, which restarts the whole UI.
+units() {
+    state=$1; shift
+    for u in "$@"; do
+        if [ "$state" = off ]; then
+            masked "$u" && continue
+            systemctl mask --runtime "$u" >/dev/null 2>&1
+            systemctl stop "$u" >/dev/null 2>&1
+        elif masked "$u"; then
+            # This systemd cannot unmask at runtime; the mask is just this link.
+            rm -f "/run/systemd/system/$u.service"
+            systemctl daemon-reload
+            systemctl start "$u" >/dev/null 2>&1
+        fi
+    done
+}
+
+# The service hub starts some things on demand, whatever systemd says: cover the file itself.
+cover() {
+    state=$1; path=$2
+    if [ "$state" = off ]; then
+        if [ -d "$path" ]; then mounted "$path" || mount --bind "$EMPTY" "$path"
+        elif [ -f "$path" ]; then mounted "$path" || mount --bind "$STUB" "$path"; fi
+    else
+        mounted "$path" && umount "$path"
+    fi
+}
+
+# Asked politely, iconnectivity crashes in its own clean-up and files a report on every boot.
+end() { for p in $(pgrep -f "$1"); do kill -9 "$p" 2>/dev/null; done; }
+
+group() {
+    if on "$1"; then state=off; else state=on; fi
+}
+
+group cloud
+units $state ocp ocpservice remotelogger
+cover $state /usr/sbin/ocpservice # its unit lies in /etc and outranks a runtime mask
+cover $state /usr/sbin/iconnectivity
+cover $state /usr/palm/services/com.webos.service.homeconnect
+if [ $state = off ]; then
+    end '^/usr/sbin/[o]cpservice'
+    end '^/usr/sbin/[i]connectivity'
+    end '[c]om.webos.service.homeconnect'
+    # Alexa runs in a jail of its own and is started late, more than once.
+    ( for wait in 1 90 300 900; do sleep $wait; end '[a]mazon-alexa-adapter'; done ) >/dev/null 2>&1 &
+fi
+
+group ai;        units $state nn-proxy
+# Its name differs between webOS versions.
+group camera;    units $state com.webos.camera.service com.webos.service.camera.service
+group sharing;   units $state miracast miracast-tx dmr; cover $state /usr/sbin/miracast-tx
+group btaudio;   units $state btaudiosnk btaudiosrc
+group homekit;   units $state homekit; cover $state /usr/sbin/homekit
+[ $state = on ] || end '^/usr/sbin/[h]omekit'
+
+# The Homebrew Channel's helper is only needed while that app is open; it comes back on demand.
+( sleep 60; end '^org.webosbrew.[h]bchannel.service' ) >/dev/null 2>&1 &
+exit 0

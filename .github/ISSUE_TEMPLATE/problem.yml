@@ -1,0 +1,11 @@
+name: Something is wrong
+description: Oxolight runs, but not the way it should
+body:
+  - type: input
+    id: tv
+    attributes: { label: TV and webOS version, placeholder: "OLED65C17LB, 6.5.3" }
+    validations: { required: true }
+  - type: textarea
+    id: problem
+    attributes: { label: What you did, what happened, and what you expected }
+    validations: { required: true }

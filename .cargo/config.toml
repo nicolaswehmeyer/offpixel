@@ -1,0 +1,28 @@
+# The daemon: fully static, so it does not care about the TV's libraries.
+[target.aarch64-unknown-linux-musl]
+linker = "rust-lld"
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.armv7-unknown-linux-musleabi]
+linker = "rust-lld"
+rustflags = ["-C", "target-feature=+crt-static"]
+
+# The home screen: the TV's 32-bit app ABI, linked against stand-ins for its SDL2 (build/cross-gl.sh).
+[target.armv7-unknown-linux-gnueabi]
+linker = "arm-linux-gnueabi-gcc"
+rustflags = [
+  "-L", "/work/target/stubs",
+  "-C", "link-arg=-lSDL2",
+  "-C", "link-arg=-lSDL2_image",
+  "-C", "link-arg=-lSDL2_ttf",
+]
+
+# Unit tests run on the Mac, where SDL2 is not installed; they never call into it.
+[target.aarch64-apple-darwin]
+rustflags = ["-C", "link-arg=-Wl,-undefined,dynamic_lookup"]
+
+[target.x86_64-apple-darwin]
+rustflags = ["-C", "link-arg=-Wl,-undefined,dynamic_lookup"]
+
+[target.x86_64-unknown-linux-gnu]
+rustflags = ["-C", "link-arg=-Wl,--unresolved-symbols=ignore-all"]
