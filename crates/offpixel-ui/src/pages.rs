@@ -339,6 +339,8 @@ pub enum Do {
 
 #[derive(Clone, PartialEq, Debug)]
 pub struct Row {
+    /// Heading above this row, where a new group begins.
+    pub section: String,
     pub label: String,
     pub hint: String,
     pub show: Show,
@@ -349,6 +351,7 @@ pub struct Row {
 impl Row {
     fn new(label: impl Into<String>, show: Show, act: Do) -> Row {
         Row {
+            section: String::new(),
             label: tr(&label.into()).into(),
             hint: String::new(),
             show,
@@ -360,6 +363,21 @@ impl Row {
     fn hint(mut self, hint: impl Into<String>) -> Row {
         self.hint = tr(&hint.into()).into();
         self
+    }
+
+    fn section(mut self, title: &str) -> Row {
+        self.section = tr(title).into();
+        self
+    }
+
+    /// Something to read, not to change.
+    pub fn is_info(&self) -> bool {
+        self.act == Do::Nothing
+    }
+
+    /// OK leads to another list.
+    pub fn leads_on(&self) -> bool {
+        matches!(self.act, Do::Open(_) | Do::Select { .. })
     }
 }
 
@@ -463,7 +481,7 @@ impl Page {
             Page::Remote => "Remote",
             Page::Wifi => "Wi-Fi Networks",
             Page::Processes => "Processes",
-            Page::Clips => "Screen Saver",
+            Page::Clips => "Videos",
             Page::Tiles => "Apps",
             Page::ManageCameras => "Cameras",
             Page::Camera(None) => "New Camera",
@@ -649,14 +667,14 @@ impl Page {
                     Row::new("Night Mode", Show::Switch(night), Do::Night(!night)).hint("Dims the screen and reduces blue light."),
                     open("Night Mode Schedule", Page::Night).hint("Turn Night Mode on and off automatically and set its brightness."),
                     select("panel/profile", "Panel Brightness", &[("balanced", "Standard"), ("max", "Maximum")]).hint("Maximum uses full peak brightness for SDR and 100 % for HDR. Burn-in protection stays on."),
-                    mode,
+                    mode.section("Picture Mode Settings"),
                     slide("picture/contrast", "Contrast", 0, 100, 5, ""),
                     slide("picture/brightness", "Black Level", 0, 100, 1, "").hint("50 is the reference value. Higher values make blacks gray, lower values hide shadow detail."),
                     slide("picture/color", "Color Depth", 0, 100, 5, ""),
                     slide("picture/sharpness", "Sharpness", 0, 50, 2, "").hint("0 to 10 is neutral. Higher values add artificial edges."),
                     slide("picture/colorTemperature", "Color Temperature", -50, 50, 5, "").hint("-50 (warm) is the most accurate setting for movies."),
                     toggle("picture/eyeComfortMode", "Reduce Blue Light").hint("Night Mode controls this automatically."),
-                    open("Advanced Settings", Page::Advanced).hint("Gamma, contrast, noise reduction, color gamut and aspect ratio."),
+                    open("Advanced Settings", Page::Advanced).hint("Gamma, contrast, noise reduction, color gamut and aspect ratio.").section("More"),
                     open("AI Picture", Page::Ai).hint("Automatic picture and brightness adjustment, energy saving."),
                     open("OLED Care", Page::Care).hint("Pixel cleaning, burn-in protection and usage time."),
                 ]
@@ -670,9 +688,9 @@ impl Page {
                     select("sched/plan", "Schedule", &[("off", "Off"), ("sun", "Sunset"), ("fixed", "Custom Schedule")]).hint("Sunset and sunrise are estimated from your time zone."),
                     select_from("sched/start", "Turn On At", times.clone()),
                     select_from("sched/end", "Turn Off At", times),
-                    slide("sched/nightLevel", "Brightness at Night", 0, 100, 5, " %"),
+                    slide("sched/nightLevel", "Brightness at Night", 0, 100, 5, " %").section("Brightness"),
                     slide("sched/dayLevel", "Brightness by Day", 0, 100, 5, " %"),
-                    info("Next Sunset", Some(local_time(st.text("/schedule", &["nextSunset"])))),
+                    info("Next Sunset", Some(local_time(st.text("/schedule", &["nextSunset"])))).section("Status"),
                     info("Next Sunrise", Some(local_time(st.text("/schedule", &["nextSunrise"])))),
                     info("Night Mode Now", st.at("/schedule", &["night"]).and_then(Value::as_bool).map(|n| if n { "On" } else { "Off" }.into())).hint("You can also turn it on or off from the menu next to the clock."),
                 ]
@@ -713,7 +731,7 @@ impl Page {
                     info("Total Power On Time", panel("hours").map(|h| format!("{h:.0} h"))).hint("Hours the panel has been on."),
                     info("Pixel Cleaning", refresher).hint("Runs automatically in standby after about 4 hours of use."),
                     info("Next Long Pixel Cleaning", next).hint("Every 2000 hours. Takes about an hour in standby, so keep the TV plugged in."),
-                    info("Static Image Dimming (TPC)", guard("tpc")).hint("Gradually dims the screen when the picture does not change. Protects against burn-in."),
+                    info("Static Image Dimming (TPC)", guard("tpc")).section("Burn-In Protection").hint("Gradually dims the screen when the picture does not change. Protects against burn-in."),
                     info("Bright Area Dimming (GSR)", guard("gsr")).hint("Dims bright static areas. Protects against burn-in."),
                     select("picture/logoLuminanceAdjust", "Adjust Logo Brightness", &[("off", "Off"), ("light", "Low"), ("strong", "High")]),
                     select("other/oledCareMode", "Care Mode", &[("off", "Off"), ("comfortCare", "Comfort"), ("cinemaCare", "Cinema"), ("kidsCare", "Children")]).hint("While a care mode is active, all picture settings are locked. Recommended: Off."),
@@ -735,7 +753,7 @@ impl Page {
                 open("Inputs", Page::Inputs).hint("Name and icon of each HDMI input."),
                 open("Power", Page::Energy).hint("Quick Start+, standby light and LG logo."),
                 open("Remote", Page::Remote).hint("Pointer, settings button and audio guidance."),
-                toggle("option/livePlus", "Live Plus").hint("Lets LG recognize what you watch, for advertising. Recommended: Off."),
+                toggle("option/livePlus", "Live Plus").section("Privacy").hint("Lets LG recognize what you watch, for advertising. Recommended: Off."),
             ],
             Page::Sharing => vec![
                 Row::new("TV Name", Show::Field(st.text("/system", &["name"]).unwrap_or_default()), Do::Rename)
@@ -770,17 +788,17 @@ impl Page {
                 }
                 let shown = list.iter().find(|(k, _)| *k == icon).map_or(String::new(), |(_, n)| n.clone());
                 vec![
-                    info("Port", Some(format!("{port} · {}", tr(if used { "connected" } else { "nothing connected" })))),
-                    info("Detected Device", get("device")).hint("The name reported by the device over HDMI-CEC."),
-                    info("Name", get("label")),
                     Row::new("Device Type", Show::Stepper(shown), Do::Select { key: format!("input/{id}"), choices: list, reload: false }).hint("Sets the name and icon of this input."),
                     act("Open Input", Do::Leave(get("appId").unwrap_or_default())),
+                    info("Name", get("label")).section("Status"),
+                    info("Port", Some(format!("{port} · {}", tr(if used { "connected" } else { "nothing connected" })))),
+                    info("Detected Device", get("device")).hint("The name reported by the device over HDMI-CEC."),
                 ]
             }
             Page::Energy => vec![
                 toggle("option/quickStartMode", "Quick Start+").hint("Turns the TV on faster. Required for Wake-on-LAN."),
                 select("option/screenOffTime", "LG Screen Saver Starts After", &[("5", "5 min"), ("10", "10 min"), ("15", "15 min"), ("30", "30 min"), ("60", "60 min")]),
-                toggle("option/standByLight", "Standby Light"),
+                toggle("option/standByLight", "Standby Light").section("Lights"),
                 select("option/logoLight", "Logo Light", LEVELS),
                 toggle("other/lgLogoDisplay", "LG Logo at Power Off").hint("Shows the LG logo when the TV turns off."),
             ],
@@ -801,9 +819,12 @@ impl Page {
                 let level = st.num("/network", &["wifi", "signalLevel"]);
                 let yes = |keys: &[&str]| st.at("/network", keys).and_then(Value::as_bool) == Some(true);
                 vec![
-                    info("Wi-Fi", Some(wifi)),
+                    open("Share Wi-Fi", Page::ShareWifi).hint("Shows a QR code that lets guests join."),
+                    open("Available Networks", Page::Wifi).hint("Shows nearby Wi-Fi networks with signal strength and security."),
+                    act("Open LG Network Settings", Do::Call("/action?name=openLgNetwork".into())).hint("To join a different Wi-Fi network."),
+                    info("Wi-Fi", Some(wifi)).section("Status"),
                     meter("Signal Strength".into(), level, format!("{level:.0} %"), 2 - grade(level, 40.0, 60.0)).hint("Above 60 % is good. Below 40 %, streaming may stutter."),
-                    info("Wired Connection (Ethernet)", Some(match (yes(&["wired", "plugged"]), n(&["wired", "state"]).as_deref()) {
+                    info("Ethernet", Some(match (yes(&["wired", "plugged"]), n(&["wired", "state"]).as_deref()) {
                         (true, Some("connected")) => "Connected",
                         (true, _) => "Cable Plugged In, Not Connected",
                         _ => "Not Connected",
@@ -812,9 +833,6 @@ impl Page {
                     info("IP Address", n(&["wifi", "ip"]).or_else(|| n(&["wired", "ip"]))),
                     info("Gateway / DNS", Some(format!("{} / {}", n(&["wifi", "gateway"]).unwrap_or("–".into()), n(&["wifi", "dns"]).unwrap_or("–".into())))),
                     info("IP Assignment", n(&["wifi", "method"]).map(|m| if m == "dhcp" { "DHCP".into() } else { m })),
-                    open("Share Wi-Fi", Page::ShareWifi).hint("Shows a QR code that lets guests join."),
-                    open("Available Networks", Page::Wifi).hint("Shows nearby Wi-Fi networks with signal strength and security."),
-                    act("Open LG Network Settings", Do::Call("/action?name=openLgNetwork".into())).hint("To join a different Wi-Fi network."),
                 ]
             }
             Page::ShareWifi => vec![
@@ -863,9 +881,9 @@ impl Page {
                     meter("Memory".into(), mem, format!("{} / {} GB", gb(total - n("memAvailableMB")), gb(total)), gm).hint("Used memory without cache. Above 92 %, webOS may close apps."),
                     meter("Swap Memory".into(), swap, format!("{:.0} / {:.0} MB", n("swapUsedMB"), n("swapTotalMB")), gs).hint("Memory moved to compressed storage. High usage can slow down apps."),
                     meter("Web Apps".into(), 100.0 * n("wamMB") / total.max(1.0), format!("{:.0} MB", n("wamMB")), grade(n("wamMB"), 600.0, 900.0)).hint("Memory used by all web-based apps."),
-                    open("Processes", Page::Processes).hint("CPU and memory usage by process."),
+                    open("Processes", Page::Processes).section("Load").hint("CPU and memory usage by process."),
                     info("Running Processes", Some(fill("{} of {}", &[&n("procsRunning").to_string(), &n("procsTotal").to_string()]))).hint("Processes using the CPU right now."),
-                    info("Load Average (1 / 5 / 15 min)", Some(load)).hint("Values around 13 are normal on this TV, even when idle."),
+                    info("Load Average", Some(load)).hint("Over 1, 5 and 15 minutes. Values around 13 are normal on this TV, even when idle."),
                     info("Uptime", Some(format!("{} h", n("uptimeHours")))),
                 ]
             }
@@ -875,19 +893,27 @@ impl Page {
                 let pid = |p: &Value| p.get("pid").and_then(Value::as_str).unwrap_or("?").to_owned();
                 let (cpu, mem) = (st.rows("/sysinfo", "topCpu"), st.rows("/sysinfo", "top"));
                 let most = mem.first().map_or(1.0, |p| get(p, "rssMB")).max(1.0);
-                let mut rows: Vec<Row> = cpu
+                let mut cpu: Vec<Row> = cpu
                     .iter()
                     .map(|p| {
                         let c = get(p, "cpu");
-                        meter(format!("{} · CPU", name(p)), c.min(100.0), format!("{c:.0} %"), grade(c, 50.0, 85.0)).hint(fill("Share of one CPU core. Process ID {}.", &[&pid(p)]))
+                        meter(name(p), c.min(100.0), format!("{c:.0} %"), grade(c, 50.0, 85.0)).hint(fill("Share of one CPU core. Process ID {}.", &[&pid(p)]))
                     })
                     .collect();
-                rows.push(info("Memory by Process", Some("RSS".into())));
-                rows.extend(mem.iter().map(|p| {
-                    let m = get(p, "rssMB");
-                    meter(name(p), 100.0 * m / most, format!("{m:.0} MB"), grade(m, 300.0, 600.0)).hint(format!("PID {}", pid(p)))
-                }));
-                rows
+                let mut memory: Vec<Row> = mem
+                    .iter()
+                    .map(|p| {
+                        let m = get(p, "rssMB");
+                        meter(name(p), 100.0 * m / most, format!("{m:.0} MB"), grade(m, 300.0, 600.0)).hint(format!("PID {}", pid(p)))
+                    })
+                    .collect();
+                for (title, rows) in [("CPU", &mut cpu), ("Memory", &mut memory)] {
+                    if let Some(first) = rows.first_mut() {
+                        first.section = tr(title).into();
+                    }
+                }
+                cpu.append(&mut memory);
+                cpu
             }
             Page::Launcher => {
                 let minutes = [("2", "2 min"), ("5", "5 min"), ("10", "10 min"), ("15", "15 min"), ("30", "30 min")];
@@ -896,19 +922,19 @@ impl Page {
                     open("Apps", Page::Tiles).hint("Choose which apps appear on the Home Screen."),
                     open("Layout", Page::Layout).hint("Size, names and background of the tiles."),
                     open("Widgets", Page::Widgets).hint("Clock, date and weather above the apps."),
-                    local("startLogo", "offpixel", "Startup Logo", &[("offpixel", "Offpixel"), ("own", "Custom"), ("off", "Off")]).hint("Custom shows the picture you sent to the TV with the Offpixel app for Mac."),
+                    open("Cameras", Page::ManageCameras).hint("Watch network cameras from the Home Screen."),
+                    act("Restart Home Screen", Do::Restart).hint("Apps keep running."),
+                    local("startLogo", "offpixel", "Startup Logo", &[("offpixel", "Offpixel"), ("own", "Custom"), ("off", "Off")]).section("Startup").hint("Custom shows the picture you sent to the TV with the Offpixel app for Mac."),
                     system("bootHome", "Home Screen at Power On").hint("Turns on to the Home Screen instead of the last input. An input with a signal stays on screen."),
-                    pref("liveWallpaper", true, "Video Wallpaper").hint("Plays screen saver videos behind your apps."),
-                    pref("saver", true, "Screen Saver").hint("Starts when the Home Screen is idle. Press any button to exit."),
+                    pref("saver", true, "Screen Saver").section("Screen Saver").hint("Starts when the Home Screen is idle. Press any button to exit."),
                     local("saverMinutes", "5", "Start After", &minutes),
                     act("Start Screen Saver Now", Do::StartSaver),
-                    open("Videos", Page::Clips).hint("Choose which videos play and in which order."),
+                    pref("liveWallpaper", true, "Video Wallpaper").section("Videos").hint("Plays screen saver videos behind your apps."),
+                    open("Selection", Page::Clips).hint("Choose which videos play and in which order."),
                     pref("shuffle", false, "Shuffle").hint("Plays videos in random order."),
                     local("speed", "1", "Playback Speed", &speeds).hint("If videos stutter, choose Normal."),
                     Row::new("Video Source", Show::Field(st.pref("catalog", "")), Do::EditPref("catalog"))
                         .hint("Address of a catalog.json on your own server. Leave empty to use the videos stored on the TV."),
-                    open("Cameras", Page::ManageCameras).hint("Watch network cameras from the Home Screen."),
-                    act("Restart Home Screen", Do::Restart).hint("Apps keep running."),
                 ]
             }
             Page::Layout => vec![
@@ -948,11 +974,16 @@ impl Page {
                     Places::Searching => rows.push(info("Searching …", Some(String::new()))),
                     Places::Failed => rows.push(info("No Internet Connection", Some(String::new()))),
                     Places::Found(all) if all.is_empty() => rows.push(info("No Places Found", Some(String::new()))),
-                    Places::Found(all) => rows.extend(
-                        all.iter()
-                            .filter(|p| p.value != chosen)
-                            .map(|p| Row::new(p.label.clone(), Show::Check(false), Do::TakePlace(p.value.clone()))),
-                    ),
+                    Places::Found(all) => {
+                        let found = all.iter().filter(|p| p.value != chosen);
+                        let mut found: Vec<Row> = found
+                            .map(|p| Row::new(p.label.clone(), Show::Check(false), Do::TakePlace(p.value.clone())))
+                            .collect();
+                        if let Some(first) = found.first_mut() {
+                            first.section = tr("Results").into();
+                        }
+                        rows.append(&mut found);
+                    }
                 }
                 rows
             }
@@ -1019,30 +1050,29 @@ impl Page {
                 system("ssh", "SSH Server").hint("Lets a computer with the right key access this TV. Turning it off ends open sessions."),
                 system("blockUpdates", "Block LG Software Updates").hint("LG updates remove Offpixel and root access."),
                 open("LG Services", Page::Services).hint("Turn off LG services you do not use. You can turn them on again at any time."),
-                act("Restart TV", Do::Confirm("/action?name=rebootTv".into())).hint("Takes about a minute."),
+                act("Restart TV", Do::Confirm("/action?name=rebootTv".into())).section("Maintenance").hint("Takes about a minute."),
             ],
             Page::Services => vec![
-                system("lean.cloud", "Turn Off LG Cloud and ThinQ").hint("Includes ThinQ, Home Dashboard, Alexa and LG's remote logging. Streaming apps are not affected."),
-                system("lean.ai", "Turn Off AI Analysis").hint("Background analysis for AI Picture and AI Sound."),
-                system("lean.camera", "Turn Off Camera Service").hint("Support for USB cameras."),
-                system("lean.btaudio", "Turn Off Bluetooth Audio").hint("Bluetooth headphones and speakers. The remote is not affected."),
+                service("lean.cloud", "LG Cloud and ThinQ").hint("Includes ThinQ, Home Dashboard, Alexa and LG's remote logging. Streaming apps are not affected."),
+                service("lean.ai", "AI Analysis").hint("Background analysis for AI Picture and AI Sound."),
+                service("lean.camera", "USB Cameras").hint("For video calls in LG apps."),
+                service("lean.btaudio", "Bluetooth Audio").hint("Bluetooth headphones and speakers. The remote is not affected."),
             ],
             Page::System => {
                 let p = "/action?name=systemInfo";
                 let firmware = st.text(p, &["firmwareVersion"]).map(|v| format!("{v} (webOS {})", st.text(p, &["sdkVersion"]).unwrap_or_default()));
                 vec![
-                    info("Model", st.text(p, &["modelName"])),
-                    info("Firmware", firmware),
-                    info("Serial Number", st.text(p, &["serialNumber"])),
-                    info("Offpixel", Some(env!("CARGO_PKG_VERSION").into())),
                     open("Software Update", Page::Update).hint("Update Offpixel."),
                     open("Running Apps", Page::Apps).hint("Shows apps running in the background. Press OK to close one."),
                     act("Open LG Settings", Do::Call("/action?name=openLgSettings".into())).hint("All other TV settings."),
+                    info("Offpixel", Some(env!("CARGO_PKG_VERSION").into())).section("Status"),
+                    info("Model", st.text(p, &["modelName"])),
+                    info("Firmware", firmware),
+                    info("Serial Number", st.text(p, &["serialNumber"])),
                 ]
             }
             Page::Update => {
-                let mut rows = vec![info("Current Version", Some(env!("CARGO_PKG_VERSION").into()))];
-                rows.push(match &st.update {
+                let next = match &st.update {
                     Update::Unknown | Update::None => act("Check for Updates", Do::Update(false)).hint(if st.update == Update::None {
                         "Offpixel is up to date."
                     } else {
@@ -1058,8 +1088,9 @@ impl Page {
                     Update::Downloading(p) => meter(tr("Downloading").into(), f64::from(*p), format!("{p:.0} %"), 0),
                     Update::Installing => info("Installing …", Some(String::new())).hint("Offpixel restarts in a moment. Do not turn off the TV."),
                     Update::Failed(why) => act("Try Again", Do::Update(false)).hint(*why),
-                });
-                rows
+                };
+                let now = info("Current Version", Some(env!("CARGO_PKG_VERSION").into()));
+                vec![next, now.section("Status")]
             }
             Page::Apps => {
                 let mut rows: Vec<Row> = st
@@ -1291,10 +1322,12 @@ mod tests {
     fn signal_levels() {
         let level = |p: u32| {
             let st = state("/network", &format!(r#"{{"wifi":{{"signalLevel":{p}}}}}"#));
-            match Page::Network.rows(&st)[1].show {
-                Show::Meter(_, _, l) => l,
-                _ => unreachable!(),
-            }
+            let rows = Page::Network.rows(&st);
+            let meter = rows.iter().find_map(|r| match r.show {
+                Show::Meter(_, _, level) => Some(level),
+                _ => None,
+            });
+            meter.unwrap()
         };
         assert_eq!((level(72), level(50), level(20)), (0, 1, 2));
     }

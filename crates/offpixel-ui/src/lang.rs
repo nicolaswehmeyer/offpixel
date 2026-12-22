@@ -103,11 +103,11 @@ mod tests {
         const SAME: &str =
             "Name Apps System Homebrew Gamma CPU Internet Firmware Offpixel Gateway eARC \
             Real Motion FILMMAKER AI Super LG Quick Live Status Videos \
-            AirPlay Apple Screen Layout Celsius Fahrenheit Widgets";
+            AirPlay Apple Screen Layout Celsius Fahrenheit Widgets Ethernet";
         let st = crate::pages::State::default();
         for page in crate::pages::all() {
             for row in page.rows(&st) {
-                for text in [&row.label, &row.hint] {
+                for text in [&row.section, &row.label, &row.hint] {
                     let name = SAME.contains(text.split([' ', '.']).next().unwrap());
                     let known = name || find(de::TABLE, text) != text;
                     assert!(known, "no German for {text:?}");

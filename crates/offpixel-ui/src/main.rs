@@ -1069,8 +1069,9 @@ impl App {
             // Settings arrive slightly enlarged and settle, as on tvOS.
             let scale = 1.0 + 0.04 * (1.0 - menu);
             g.group(menu, (scale, scale), (W / 2.0, H / 2.0), || {
+                let backdrop = self.wall.backdrop.as_ref();
                 self.menu
-                    .draw(g, &self.st, self.wall.backdrop.as_ref(), &self.art);
+                    .draw(g, &self.st, backdrop, &self.art, &self.clock);
             });
             self.draw_toast(g);
         });

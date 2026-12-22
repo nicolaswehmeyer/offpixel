@@ -25,7 +25,8 @@ from fontTools.varLib import instancer
 
 # name: (px, weight, tracking in 1/1000 em)
 STYLES = {
-    "title3": (48, 500, 8), "headline": (38, 600, 10),
+    "title2": (57, 700, 5), "title3": (48, 500, 8), "headline": (38, 600, 10),
+    "row": (38, 500, 0),  # rows of lists are lighter and tighter than a headline
     "body": (29, 500, 14), "body-em": (29, 600, 14),
     "caption1": (25, 500, 6),
     "clock": (104, 400, -8),  # ours; tvOS has no style of this size

@@ -1,14 +1,17 @@
-//! The settings menu: sections on a floating glass card at the left, rows of the open page at the right.
-//! Layout and behaviour follow tvOS Settings; what the rows are is decided in `pages`.
+//! The settings menu: a large tile that says what the page is about, and one list that is navigated into.
+//! Measures and behaviour are those of Settings in tvOS 27; what the rows are is decided in `pages`.
 
 use crate::gfx::{rect, rgb, Align, Color, Gfx, Icon, Spring, Style, Tex, BLACK, H, W, WHITE};
+use crate::home::Look;
 use crate::keyboard::Keyboard;
+use crate::lang::tr;
 use crate::net::{encode, Net};
-use crate::pages::{guest_code, pick_rows, Do, Page, Places, Row, Show, State, Update, SECTIONS};
+use crate::pages::{guest_code, pick_rows, Do, Page, Places, Row, Show, State, Update};
 use crate::sdl::Rect;
 use crate::{json, Key, Request};
 use offpixel_json::Value;
 use qrcodegen::{QrCode, QrCodeEcc};
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
@@ -16,25 +19,32 @@ const GREEN: Color = rgb(0x30d158);
 const ORANGE: Color = rgb(0xff9230);
 const RED: Color = rgb(0xff4245);
 
-// Measured from tvOS Settings: centred title, a large tile with the description below it at the left, one
-// list at the right that is navigated into.
-const LIST_X: f32 = 1014.0;
-const LIST_W: f32 = 810.0;
-const LIST_TOP: f32 = 190.0;
-const ROW_H: f32 = 74.0;
-const PITCH: f32 = 84.0;
-const RADIUS: f32 = 20.0;
+// Measured in tvOS 27 at 1920 x 1080.
+const LIST_X: f32 = 1060.0;
+const LIST_W: f32 = 780.0;
+const LIST_TOP: f32 = 189.0;
+const ROW_H: f32 = 66.0;
+const PITCH: f32 = 80.0;
+/// Distance of text from the end of a row.
+const INSET: f32 = 30.0;
 /// How far the focused row reaches out at each side.
-const REACH: f32 = 14.0;
-const VIEW_H: f32 = H - LIST_TOP - 60.0;
+const REACH: f32 = 4.0;
+/// A heading takes the place of a row, or less at the top of the list.
+const HEADING: f32 = 80.0;
+const FIRST_HEADING: f32 = 45.0;
+/// From the heading down to the middle of the row below it.
+const HEADING_UP: f32 = 63.0;
+const VIEW_H: f32 = H - LIST_TOP - 40.0;
 const TILE: Rect = Rect {
-    x: 165.0,
-    y: 236.0,
-    w: 570.0,
-    h: 570.0,
+    x: 255.0,
+    y: 237.0,
+    w: 540.0,
+    h: 540.0,
 };
-/// Width of the control at the right of a row.
-const CONTROL: f32 = 340.0;
+const TILE_R: f32 = 118.0;
+
+/// A label too long for its row passes by once: pause, speed in pixels per second, pause.
+const PASS: (f32, f32, f32) = (1.0, 110.0, 1.2);
 
 /// Wait for more presses before a value is sent to the TV.
 const SETTLE: Duration = Duration::from_millis(350);
@@ -96,7 +106,9 @@ pub struct Menu {
     stack: Vec<Level>,
     rows: Vec<Row>,
     row_focus: Vec<f32>,
-    knobs: Vec<f32>,
+    /// The focused row, for how long, and how much of its label does not fit.
+    resting: ((usize, usize), f32),
+    overflow: Cell<f32>,
     swap: Spring,
     pressed: Option<(usize, i32, f32)>,
     touched: HashMap<String, Instant>,
@@ -116,7 +128,8 @@ impl Menu {
             stack: Vec::new(),
             rows: Vec::new(),
             row_focus: Vec::new(),
-            knobs: Vec::new(),
+            resting: ((0, 0), 0.0),
+            overflow: Cell::new(0.0),
             swap: Spring::at(1.0),
             pressed: None,
             touched: HashMap::new(),
@@ -184,7 +197,6 @@ impl Menu {
 
     fn enter(&mut self, st: &mut State) {
         self.row_focus.clear();
-        self.knobs.clear();
         self.confirm = None;
         self.rebuild(st);
         self.load(st);
@@ -207,16 +219,6 @@ impl Menu {
         };
         let n = self.rows.len();
         self.row_focus.resize(n, 0.0);
-        for (i, row) in self.rows.iter().enumerate() {
-            // A switch seen for the first time appears in place instead of sliding there.
-            if i >= self.knobs.len() {
-                self.knobs.push(if row.show == Show::Switch(true) {
-                    1.0
-                } else {
-                    0.0
-                });
-            }
-        }
         let level = self.level();
         level.row = level.row.min(n.saturating_sub(1));
         self.scroll();
@@ -359,18 +361,34 @@ impl Menu {
         }
     }
 
+    /// Where each row starts, from the top of the list.
+    fn tops(&self) -> Vec<f32> {
+        let mut y = 0.0;
+        let place = |(i, row): (usize, &Row)| {
+            if !row.section.is_empty() {
+                y += if i == 0 { FIRST_HEADING } else { HEADING };
+            }
+            let top = y;
+            y += PITCH;
+            top
+        };
+        self.rows.iter().enumerate().map(place).collect()
+    }
+
     fn scroll(&mut self) {
-        let n = self.rows.len() as f32;
-        let level = self.level();
-        let y = level.row as f32 * PITCH;
+        let tops = self.tops();
+        let row = self.level().row;
+        let (Some(y), Some(last)) = (tops.get(row), tops.last()) else {
+            return;
+        };
+        let above = if row > 0 { y - tops[row - 1] } else { *y };
         // Keep a neighbour visible above and below so the list never looks as if it ended there.
-        let max = (n * PITCH - VIEW_H).max(0.0);
-        let to = level
-            .scroll
+        let max = (last + PITCH - VIEW_H).max(0.0);
+        let scroll = &mut self.level().scroll;
+        scroll.to = scroll
             .to
-            .clamp(y + 2.0 * PITCH - VIEW_H, (y - PITCH).max(0.0))
+            .clamp(y + 2.0 * PITCH - VIEW_H, (y - above).max(0.0))
             .clamp(0.0, max);
-        level.scroll.to = to;
     }
 
     fn focused(&self) -> Option<&Row> {
@@ -415,7 +433,9 @@ impl Menu {
                 }
             }
             Key::Right => {
-                self.adjust(1, st);
+                if !self.adjust(1, st) && self.focused().is_some_and(Row::leads_on) {
+                    return self.activate(st);
+                }
             }
             Key::Ok => return self.activate(st),
             Key::Back => {
@@ -439,37 +459,19 @@ impl Menu {
         let Some(row) = self.rows.get(i).cloned() else {
             return false;
         };
-        match &row.act {
-            Do::Slide {
-                key,
-                min,
-                max,
-                step,
-            } => {
-                let Some(now) = st.values.get(key).and_then(|v| v.parse::<f32>().ok()) else {
-                    return true;
-                };
-                let to = (now as i32 + dir * step).clamp(*min, *max);
-                self.pressed = Some((i, dir, 1.0));
-                self.set(key, &to.to_string(), &row, st);
-            }
-            Do::Select { key, choices, .. } => {
-                let Show::Stepper(shown) = &row.show else {
-                    return true;
-                };
-                let Some(at) = choices.iter().position(|(_, name)| name == shown) else {
-                    return true;
-                };
-                let to = (at as i32 + dir).rem_euclid(choices.len() as i32) as usize;
-                self.pressed = Some((i, dir, 1.0));
-                self.set(key, &choices[to].0, &row, st);
-            }
-            Do::Toggle(_) | Do::Pref(..) | Do::System(..) | Do::Clip(_) | Do::Night(_) => {
-                if row.show != Show::Switch(dir > 0) {
-                    self.activate(st);
-                }
-            }
-            _ => return false,
+        let Do::Slide {
+            key,
+            min,
+            max,
+            step,
+        } = &row.act
+        else {
+            return false;
+        };
+        if let Some(now) = st.values.get(key).and_then(|v| v.parse::<f32>().ok()) {
+            let to = (now as i32 + dir * step).clamp(*min, *max);
+            self.pressed = Some((i, dir, 1.0));
+            self.set(key, &to.to_string(), &row, st);
         }
         true
     }
@@ -743,7 +745,6 @@ impl Menu {
         st.clips.swap(i, to);
         self.rebuild(st);
         self.row_focus.swap(i, to);
-        self.knobs.swap(i, to);
         self.focus(to);
         None
     }
@@ -797,16 +798,28 @@ impl Menu {
         for (i, v) in self.row_focus.iter_mut().enumerate() {
             go(v, f32::from(i == row));
         }
-        for (v, r) in self.knobs.iter_mut().zip(&self.rows) {
-            go(v, f32::from(r.show == Show::Switch(true)));
-        }
         if let Some((.., v)) = &mut self.pressed {
             go(v, 0.0);
             if *v == 0.0 {
                 self.pressed = None;
             }
         }
+        let at = (self.stack.len(), row);
+        if self.resting.0 != at {
+            self.resting = (at, 0.0);
+        } else if self.passing().is_some() {
+            self.resting.1 += dt;
+            busy = true;
+        }
         busy
+    }
+
+    /// How far the focused label has moved to show its end; `None` once it has.
+    fn passing(&self) -> Option<f32> {
+        let (before, speed, after) = PASS;
+        let way = self.overflow.get();
+        let t = self.resting.1 - before;
+        (way > 0.0 && t < way / speed + after).then(|| (t * speed).clamp(0.0, way))
     }
 
     pub fn draw(
@@ -815,52 +828,59 @@ impl Menu {
         st: &State,
         backdrop: Option<&Tex>,
         thumbs: &HashMap<String, Tex>,
+        clock: &str,
     ) {
         if self.stack.is_empty() {
             return;
         }
         self.hits.clear();
+        self.overflow.set(0.0);
         let full = rect(0.0, 0.0, W, H);
         g.fill(full, rgb(0x1c1d22));
         if let Some(b) = backdrop {
             g.image(b, full, 1.0);
         }
-        g.fill(full, rgb(0x101014).a(0.62));
-        g.fade_down(full, BLACK.a(0.25));
+        g.fill(full, rgb(0x25262a).a(0.72));
+        g.fade_down(full, BLACK.a(0.2));
 
         let title = self.page().map(|p| p.title(st)).unwrap_or_default();
-        g.text(
-            Style::Title3,
-            W / 2.0,
-            96.0,
-            Align::Center,
-            &title,
-            WHITE.a(0.62 * self.swap.x),
-        );
+        let quiet = WHITE.a(0.3);
+        let shown = quiet.a(self.swap.x);
+        g.text(Style::Title2, W / 2.0, 92.0, Align::Center, &title, shown);
+        let right = LIST_X + LIST_W - INSET;
+        g.text(Style::Row, right, 92.0, Align::Right, clock, quiet);
         self.draw_tile(g, st, thumbs);
 
         let slide = 40.0 * (1.0 - self.swap.x);
         let scroll = self.stack.last().map_or(0.0, |l| l.scroll.x);
         let mut hits = Vec::new();
         // The clip leaves room for shadows; rows fade out towards both ends instead of being cut.
+        let fade = |cy: f32| {
+            let top = ((cy - LIST_TOP + ROW_H / 2.0) / ROW_H).clamp(0.0, 1.0);
+            let bottom = ((H + 10.0 - cy) / 90.0).clamp(0.0, 1.0);
+            top * bottom * self.swap.x
+        };
         g.clipped(
             rect(LIST_X - 60.0, LIST_TOP - 40.0, LIST_W + 120.0, H),
             || {
-                for i in 0..self.rows.len() {
-                    let r = rect(
-                        LIST_X + slide,
-                        LIST_TOP + i as f32 * PITCH - scroll,
-                        LIST_W,
-                        ROW_H,
-                    );
-                    if r.y < LIST_TOP - PITCH || r.y > H {
+                for (i, top) in self.tops().into_iter().enumerate() {
+                    let r = rect(LIST_X + slide, LIST_TOP + top - scroll, LIST_W, ROW_H);
+                    if r.y > H + HEADING {
+                        break;
+                    }
+                    if r.y < LIST_TOP - PITCH {
                         continue;
                     }
-                    let top = ((r.y - LIST_TOP + ROW_H) / ROW_H).clamp(0.0, 1.0);
-                    let bottom = ((H - 20.0 - r.y) / 100.0).clamp(0.0, 1.0);
-                    g.faded(top * bottom * self.swap.x, || {
-                        self.draw_row(g, i, r, thumbs, &mut hits)
-                    });
+                    let section = &self.rows[i].section;
+                    if !section.is_empty() {
+                        let cy = r.mid() - HEADING_UP;
+                        g.faded(fade(cy), || {
+                            let title = section.to_uppercase();
+                            let ink = WHITE.a(0.42);
+                            g.text(Style::Section, r.x + INSET, cy, Align::Left, &title, ink);
+                        });
+                    }
+                    g.faded(fade(r.mid()), || self.draw_row(g, i, r, thumbs, &mut hits));
                 }
             },
         );
@@ -875,15 +895,13 @@ impl Menu {
         let Some(level) = self.stack.last() else {
             return;
         };
-        // In the first list the tile announces where OK leads; deeper down it stays with the page.
-        let icon = match &level.page {
-            Page::Root => SECTIONS
-                .get(level.row)
-                .map_or(Icon::Gear, |(.., icon)| *icon),
-            Page::Pick(..) => self.stack[self.stack.len() - 2].page.icon(),
-            page => page.icon(),
-        };
         let row = self.focused();
+        // In the first list the tile announces where OK leads; deeper down it stays with the page.
+        let icon = match (&level.page, row.map(|r| &r.act)) {
+            (Page::Root, Some(Do::Open(page))) => page.icon(),
+            (Page::Pick(..), _) => self.stack[self.stack.len() - 2].page.icon(),
+            (page, _) => page.icon(),
+        };
         let middle = TILE.x + TILE.w / 2.0;
         if let Some(t) = row
             .and_then(|r| r.thumb.as_ref())
@@ -895,20 +913,44 @@ impl Menu {
             g.image(t, r, 1.0);
         } else if let Some(code) = guest_code(st).filter(|_| level.page == Page::ShareWifi) {
             draw_code(g, TILE, &code);
+        } else if self.stack.iter().any(|l| l.page == Page::Layout) {
+            draw_layout(g, Look::read(&self.chosen(st)));
         } else {
-            g.round(TILE, 128.0, WHITE.a(0.15));
-            g.icon(icon, 240, middle, TILE.mid(), WHITE.a(0.88));
+            g.round(TILE, TILE_R, WHITE.a(0.24));
+            g.icon(icon, 200, middle, TILE.mid(), BLACK.a(0.55));
         }
         if let Some(row) = row {
             g.paragraph(
-                Style::Caption1,
+                Style::Body,
                 middle,
-                TILE.y + TILE.h + 44.0,
-                TILE.w + 60.0,
-                34.0,
+                TILE.y + TILE.h + 57.0,
+                860.0,
+                36.0,
                 &row.hint,
-                WHITE.a(0.62),
+                WHITE.a(0.5),
             );
+        }
+    }
+
+    /// The preferences as if the focused choice had been made, for a preview of it.
+    fn chosen(&self, st: &State) -> State {
+        let mut prefs = st.prefs.clone();
+        if let [.., below, Level {
+            page: Page::Pick(_, row),
+            ..
+        }] = &self.stack[..]
+        {
+            let row = below.page.rows(st).into_iter().nth(*row).map(|r| r.act);
+            if let (Some(Do::Select { key, .. }), Some(Do::Choose(id))) =
+                (row, self.focused().map(|r| &r.act))
+            {
+                let key = key.trim_start_matches("local/");
+                prefs.insert(key.into(), Value::Str(id.clone()));
+            }
+        }
+        State {
+            prefs,
+            ..State::default()
         }
     }
 
@@ -922,151 +964,173 @@ impl Menu {
     ) {
         let row = &self.rows[i];
         let f = self.row_focus.get(i).copied().unwrap_or(0.0);
-        let lifted = self.moving && self.stack.last().is_some_and(|l| l.row == i);
+        let focused = self.stack.last().is_some_and(|l| l.row == i);
         let cell = r;
-        let r = rect(
-            r.x - REACH * f,
-            r.y - 3.0 * f,
-            r.w + 2.0 * REACH * f,
-            r.h + 6.0 * f,
-        );
-        let r = if lifted { r.grow(6.0) } else { r };
-        g.round(r, RADIUS, WHITE.a(0.09 * (1.0 - f)));
-        highlight(g, r, RADIUS, f);
+        let r = r.grow(REACH * f);
+        let r = if self.moving && focused {
+            r.grow(5.0)
+        } else {
+            r
+        };
+        let radius = r.h / 2.0;
+        // What cannot be changed has no surface, only its place in the list.
+        if !row.is_info() {
+            g.round(r, radius, WHITE.a(0.1 * (1.0 - f)));
+        }
+        highlight(g, r, radius, f);
         hits.push((r, Hit::Row(i)));
 
-        let ink = WHITE.a(0.95).mix(BLACK, f);
-        let soft = WHITE.a(0.55).mix(BLACK.a(0.55), f);
+        let ink = WHITE.mix(BLACK, f);
+        let soft = WHITE.a(0.4).mix(BLACK.a(0.42), f);
         let cy = r.mid();
-        let mut x = cell.x + 26.0;
+        let mut x = cell.x + INSET;
         if let Some(t) = row.thumb.as_ref().and_then(|id| thumbs.get(id)) {
-            g.image(t, rect(cell.x + 14.0, cy - 26.0, 92.0, 52.0), 1.0);
-            x = cell.x + 126.0;
+            g.image(t, rect(x, cy - 23.0, 82.0, 46.0), 1.0);
+            x += 82.0 + 20.0;
         }
-        let right = cell.right() - 18.0;
-        let control = right - CONTROL;
-        let label_max = |used: f32| (right - used - x - 24.0).max(160.0);
-        let label = |max: f32| g.text_fit(Style::Body, x, cy, Align::Left, max, &row.label, ink);
+        let mut right = cell.right() - INSET;
+        if row.leads_on() || matches!(row.show, Show::Field(_)) {
+            g.icon(Icon::Chevron, 68, right - 13.0, cy, soft);
+            right -= 52.0;
+        }
+        let half = (right - x) * 0.5;
+        // The label gets what the value leaves, the value at least half of the row.
+        let label = |used: f32| {
+            let max = right - x - if used > 0.0 { used + 24.0 } else { 0.0 };
+            let over = g.text_width(Style::Row, &row.label) - max;
+            if focused && over > 0.0 {
+                self.overflow.set(over);
+            }
+            match self.passing().filter(|_| focused && over > 0.0) {
+                Some(way) => g.clipped(rect(x, cell.y, max, ROW_H), || {
+                    g.text(Style::Row, x - way, cy, Align::Left, &row.label, ink);
+                }),
+                None => g.text_fit(Style::Row, x, cy, Align::Left, max, &row.label, ink),
+            }
+        };
+        let value = |text: &str, right: f32| {
+            let free = right - x - g.text_width(Style::Row, &row.label) - 24.0;
+            let max = free.max(half);
+            g.text_fit(Style::Row, right, cy, Align::Right, max, text, soft);
+            g.text_width(Style::Row, text).min(max)
+        };
 
         match &row.show {
-            Show::Stepper(value) => {
-                label(control - x - 24.0);
-                for (dir, cx, icon) in [
-                    (-1, control + 24.0, Icon::Minus),
-                    (1, right - 24.0, Icon::Plus),
-                ] {
+            Show::Stepper(text) if matches!(row.act, Do::Slide { .. }) => {
+                // The buttons for the pointer appear with the focus and push the value inwards.
+                const BUTTON: f32 = 46.0;
+                const ROOM: f32 = 130.0;
+                let w = g.text_width(Style::Row, text);
+                let (minus, plus) = (
+                    right - ROOM - 1.5 * BUTTON + 8.0,
+                    right - BUTTON / 2.0 + 8.0,
+                );
+                let centre = right - w / 2.0;
+                let centre = centre + ((minus + plus) / 2.0 - centre) * f;
+                label(w.max((ROOM + 2.0 * BUTTON) * f));
+                g.text(
+                    Style::Row,
+                    centre,
+                    cy,
+                    Align::Center,
+                    text,
+                    soft.mix(ink, f),
+                );
+                if f < 0.01 {
+                    return;
+                }
+                for (dir, cx, icon) in [(-1, minus, Icon::Minus), (1, plus, Icon::Plus)] {
                     let hit = self
                         .pressed
                         .filter(|(p, d, _)| *p == i && *d == dir)
                         .map_or(0.0, |(.., v)| v);
-                    let d = rect(cx - 23.0, cy - 23.0, 46.0, 46.0).grow(6.0 * hit);
-                    g.round(
-                        d,
-                        d.w / 2.0,
-                        WHITE.a(0.10).mix(BLACK.a(0.08 + 0.12 * hit), f),
-                    );
-                    g.icon(icon, 34, cx, cy, ink);
+                    let d = rect(cx - BUTTON / 2.0, cy - BUTTON / 2.0, BUTTON, BUTTON);
+                    let d = d.grow(4.0 * hit);
+                    g.round(d, d.w / 2.0, BLACK.a((0.08 + 0.14 * hit) * f));
+                    g.icon(icon, 34, cx, cy, BLACK.a(0.8 * f));
                     hits.push((
                         d.grow(8.0),
                         if dir < 0 { Hit::Minus(i) } else { Hit::Plus(i) },
                     ));
                 }
-                g.text_fit(
-                    Style::Body,
-                    (control + right) / 2.0,
-                    cy,
-                    Align::Center,
-                    CONTROL - 104.0,
-                    value,
-                    ink,
-                );
             }
-            Show::Switch(_) => {
-                label(label_max(90.0));
-                switch(g, right, cy, self.knobs.get(i).copied().unwrap_or(0.0), f);
+            Show::Stepper(text) | Show::Info(text) | Show::More(text) | Show::Field(text) => {
+                label(value(text, right));
             }
-            Show::Info(text) => {
-                let w = g.text_width(Style::Body, text).min(520.0);
-                label(label_max(w));
-                g.text_fit(
-                    Style::Body,
-                    right - 12.0,
-                    cy,
-                    Align::Right,
-                    760.0,
-                    text,
-                    soft,
-                );
-            }
-            Show::More(text) => {
-                let w = g.text_width(Style::Body, text);
-                label(label_max(w + 50.0));
-                g.text_fit(
-                    Style::Body,
-                    right - 46.0,
-                    cy,
-                    Align::Right,
-                    600.0,
-                    text,
-                    soft,
-                );
-                g.icon(Icon::Chevron, 40, right - 20.0, cy, ink.a(0.6));
-            }
+            Show::Switch(on) => label(value(tr(if *on { "On" } else { "Off" }), right)),
             Show::Check(on) => {
-                label(label_max(50.0));
+                label(50.0);
                 if *on {
-                    g.icon(Icon::Check, 36, right - 24.0, cy, GREEN.mix(BLACK, f));
+                    g.icon(Icon::Check, 44, right - 14.0, cy, soft);
                 }
             }
-            Show::Field(text) => {
-                label(control - x - 24.0);
-                g.round(
-                    rect(control, cy - 27.0, CONTROL, 54.0),
-                    16.0,
-                    WHITE.a(0.08).mix(BLACK.a(0.08), f),
-                );
-                g.text_fit(
-                    Style::Body,
-                    control + 20.0,
-                    cy,
-                    Align::Left,
-                    CONTROL - 36.0,
-                    text,
-                    ink,
-                );
-            }
             Show::Status(text, level) => {
-                label(control - x);
-                let w = g.text_width(Style::Body, text);
-                g.text(Style::Body, right - 12.0, cy, Align::Right, text, ink);
-                dot(g, right - w - 34.0, cy, *level);
+                let w = value(text, right);
+                label(w + 34.0);
+                let dot = rect(right - w - 34.0, cy - 7.0, 14.0, 14.0);
+                g.round(dot, 7.0, LEVELS[*level]);
             }
             Show::Meter(pct, text, level) => {
-                label(control - x - 40.0);
-                let bar = rect(control - 10.0, cy - 6.0, 130.0, 12.0);
-                g.round(bar, 6.0, WHITE.a(0.16).mix(BLACK.a(0.12), f));
+                const BAR: f32 = 110.0;
+                let w = value(text, right);
+                label(w + BAR + 24.0);
+                let bar = rect(right - w - 24.0 - BAR, cy - 4.0, BAR, 8.0);
+                g.round(bar, 4.0, WHITE.a(0.16).mix(BLACK.a(0.14), f));
                 let fill = Rect {
-                    w: (bar.w * pct.clamp(0.0, 100.0) / 100.0).max(12.0),
+                    w: (bar.w * pct.clamp(0.0, 100.0) / 100.0).max(8.0),
                     ..bar
                 };
-                g.round(fill, 6.0, LEVELS[*level]);
-                g.text_fit(Style::Body, right - 6.0, cy, Align::Right, 206.0, text, ink);
+                // Colour is for what needs attention.
+                let ink = if *level == 0 {
+                    WHITE.a(0.6).mix(BLACK.a(0.6), f)
+                } else {
+                    LEVELS[*level]
+                };
+                g.round(fill, 4.0, ink);
             }
         }
     }
 }
 
-const LEVELS: [Color; 3] = [GREEN, ORANGE, RED];
-
-fn dot(g: &Gfx, cx: f32, cy: f32, level: usize) {
-    g.round(rect(cx - 7.0, cy - 7.0, 14.0, 14.0), 7.0, LEVELS[level]);
+/// The home screen in small, the way the choices on the page Layout make it look.
+fn draw_layout(g: &Gfx, look: Look) {
+    let k = TILE.w / W;
+    let screen = rect(TILE.x, TILE.mid() - H * k / 2.0, TILE.w, H * k);
+    g.shadow(screen.down(20.0), 30.0, 48, BLACK.a(0.4));
+    g.round(screen, 30.0, rgb(0x3b4c68));
+    for i in 0..2 * look.grid.cols {
+        let (x, y) = look.grid.slot(i);
+        let r = rect(
+            screen.x + x * k,
+            screen.y + y * k,
+            look.grid.w * k,
+            look.grid.h * k,
+        );
+        if look.shelves && i % look.grid.cols == 0 {
+            let shelf = rect(
+                r.x,
+                r.y,
+                screen.right() - 2.0 * (r.x - screen.x) - screen.x,
+                r.h,
+            );
+            g.round(shelf.grow(7.0), 13.0, BLACK.a(0.28));
+        }
+        let first = i == 0;
+        let r = r.grow(if first { 3.0 } else { 0.0 });
+        g.round(r, 7.0, WHITE.a(if first { 0.95 } else { 0.4 }));
+        let name = rect(r.x + r.w * 0.25, r.y + r.h + 9.0, r.w * 0.5, 4.0);
+        let shown = if first { look.names.1 } else { look.names.0 };
+        g.round(name, 2.0, WHITE.a(0.7 * shown));
+    }
 }
+
+const LEVELS: [Color; 3] = [GREEN, ORANGE, RED];
 
 /// The white focus platter of tvOS lists.
 pub fn highlight(g: &Gfx, r: Rect, radius: f32, amount: f32) {
     if amount > 0.0 {
-        g.shadow(r.down(12.0), radius, 28, BLACK.a(0.45 * amount));
-        g.round(r, radius, WHITE.a(0.96 * amount));
+        g.shadow(r.down(10.0), radius, 24, BLACK.a(0.4 * amount));
+        g.round(r, radius, WHITE.a(amount));
     }
 }
 
@@ -1096,4 +1160,77 @@ fn camera_form(st: &State, id: Option<&str>) -> HashMap<&'static str, String> {
         ("name", name.unwrap_or_default().to_owned()),
         ("url", String::new()),
     ])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn open(values: &[(&str, &str)]) -> (Menu, State) {
+        let mut st = State::default();
+        let known = values.iter().map(|(k, v)| ((*k).into(), (*v).into()));
+        st.values.extend(known);
+        let mut menu = Menu::new(Net::silent());
+        menu.open(&mut st);
+        (menu, st)
+    }
+
+    #[test]
+    fn right_leads_on_and_left_leads_back() {
+        let (mut menu, mut st) = open(&[("picture/pictureMode", "cinema")]);
+        menu.key(Key::Right, &mut st);
+        assert_eq!(menu.page(), Some(&Page::Picture));
+        let mode =
+            |r: &Row| matches!(r.act, Do::Select { ref key, .. } if key.ends_with("pictureMode"));
+        let row = menu.rows.iter().position(mode).unwrap();
+        menu.focus(row);
+        menu.key(Key::Right, &mut st);
+        assert!(matches!(menu.page(), Some(Page::Pick(..))));
+        assert_eq!(menu.focused().unwrap().show, Show::Check(true));
+        menu.key(Key::Left, &mut st);
+        menu.key(Key::Left, &mut st);
+        assert_eq!(menu.page(), Some(&Page::Root));
+    }
+
+    #[test]
+    fn left_and_right_move_a_value_and_stay() {
+        let (mut menu, mut st) = open(&[("picture/backlight", "40")]);
+        menu.key(Key::Ok, &mut st);
+        menu.key(Key::Right, &mut st);
+        assert_eq!(st.values["picture/backlight"], "45");
+        menu.key(Key::Left, &mut st);
+        menu.key(Key::Left, &mut st);
+        assert_eq!(st.values["picture/backlight"], "35");
+        assert_eq!(menu.page(), Some(&Page::Picture));
+    }
+
+    #[test]
+    fn headings_push_rows_down() {
+        let (mut menu, _) = open(&[]);
+        let row = |section: &str| Row {
+            section: section.into(),
+            ..menu_row()
+        };
+        menu.rows = vec![row("A"), row(""), row("B")];
+        assert_eq!(menu.tops(), [45.0, 125.0, 285.0]);
+        menu.rows[0].section.clear();
+        assert_eq!(menu.tops(), [0.0, 80.0, 240.0]);
+    }
+
+    fn menu_row() -> Row {
+        Page::Root.rows(&State::default()).remove(0)
+    }
+
+    #[test]
+    fn a_long_label_passes_by_once() {
+        let (mut menu, mut st) = open(&[]);
+        assert_eq!(menu.passing(), None);
+        menu.overflow.set(110.0);
+        let mut furthest = 0.0f32;
+        for _ in 0..400 {
+            menu.step(0.016, &mut st);
+            furthest = furthest.max(menu.passing().unwrap_or(0.0));
+        }
+        assert_eq!((furthest, menu.passing()), (110.0, None));
+    }
 }

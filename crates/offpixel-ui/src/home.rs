@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 /// Tiles of a row, and the measures that follow from their number. Two rows always end at the same height.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Grid {
-    cols: usize,
+    pub cols: usize,
     pub w: f32,
     pub h: f32,
     top: f32,
@@ -38,7 +38,7 @@ impl Grid {
         }
     }
 
-    fn slot(&self, i: usize) -> (f32, f32) {
+    pub fn slot(&self, i: usize) -> (f32, f32) {
         let (col, row) = (i % self.cols, i / self.cols);
         (
             LEFT + col as f32 * (self.w + GUTTER),

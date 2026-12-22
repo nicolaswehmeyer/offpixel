@@ -62,6 +62,14 @@ impl Rect {
         x >= self.x && x < self.x + self.w && y >= self.y && y < self.y + self.h
     }
 
+    /// What this and `other` have in common.
+    fn within(self, other: Rect) -> Rect {
+        let (x, y) = (self.x.max(other.x), self.y.max(other.y));
+        let right = self.right().min(other.right());
+        let bottom = (self.y + self.h).min(other.y + other.h);
+        rect(x, y, (right - x).max(0.0), (bottom - y).max(0.0))
+    }
+
     pub fn right(&self) -> f32 {
         self.x + self.w
     }
@@ -75,8 +83,12 @@ impl Rect {
 /// into each font file by `build/fonts/build.py`.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Style {
+    Title2,
     Title3,
     Headline,
+    Row,
+    /// Between groups of rows.
+    Section,
     Body,
     BodyEm,
     Caption1,
@@ -87,8 +99,11 @@ pub enum Style {
 impl Style {
     fn file(self) -> (&'static str, i32) {
         match self {
+            Style::Title2 => ("title2", 57),
             Style::Title3 => ("title3", 48),
             Style::Headline => ("headline", 38),
+            Style::Row => ("row", 38),
+            Style::Section => ("body-em", 25),
             Style::Body => ("body", 29),
             Style::BodyEm => ("body-em", 29),
             Style::Caption1 => ("caption1", 25),
@@ -420,6 +435,7 @@ pub struct Gfx {
     ramp: Tex,
     glow: Tex,
     alpha: Cell<f32>,
+    clip: Cell<Option<Rect>>,
     frame: Cell<u32>,
 }
 
@@ -489,6 +505,7 @@ impl Gfx {
                 ramp,
                 glow,
                 alpha: Cell::new(1.0),
+                clip: Cell::new(None),
                 frame: Cell::new(0),
             })
         }
@@ -568,16 +585,26 @@ impl Gfx {
         }
     }
 
+    /// Draw only what lies inside `r`, and inside every clip around this one.
     pub fn clipped(&self, r: Rect, draw: impl FnOnce()) {
-        let clip = IRect {
+        let before = self.clip.get();
+        self.set_clip(Some(before.map_or(r, |b| r.within(b))));
+        draw();
+        self.set_clip(before);
+    }
+
+    fn set_clip(&self, r: Option<Rect>) {
+        self.clip.set(r);
+        let clip = r.map(|r| IRect {
             x: r.x as i32,
             y: r.y as i32,
             w: r.w as i32,
             h: r.h as i32,
-        };
-        unsafe { sdl::SDL_RenderSetClipRect(self.r, &clip) };
-        draw();
-        unsafe { sdl::SDL_RenderSetClipRect(self.r, std::ptr::null()) };
+        });
+        let clip = clip
+            .as_ref()
+            .map_or(std::ptr::null(), |c| c as *const IRect);
+        unsafe { sdl::SDL_RenderSetClipRect(self.r, clip) };
     }
 
     pub fn fill(&self, r: Rect, c: Color) {
