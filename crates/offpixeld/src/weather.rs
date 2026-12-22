@@ -10,11 +10,14 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 const SEARCH: &str = "https://geocoding-api.open-meteo.com/v1/search";
+const PLACE: &str = "https://geocoding-api.open-meteo.com/v1/get";
 /// The city of an internet address rarely changes.
 const KEEP_CITY: Duration = Duration::from_secs(12 * 60 * 60);
 
 #[derive(Clone, Debug, PartialEq)]
 struct Place {
+    /// Its number in the search, if it comes from there.
+    id: i64,
     name: String,
     /// State and country, to tell places of the same name apart.
     region: String,
@@ -118,6 +121,7 @@ fn chosen(text: &str) -> Option<Place> {
     let mut parts = text.rsplitn(3, '|');
     let (longitude, latitude) = (parts.next()?.parse().ok()?, parts.next()?.parse().ok()?);
     Some(Place {
+        id: 0,
         name: parts.next()?.into(),
         region: String::new(),
         latitude,
@@ -138,11 +142,14 @@ fn here(language: &str) -> Result<Place, &'static str> {
     let near = |p: &Place| {
         (p.latitude - found.latitude).abs() < 0.5 && (p.longitude - found.longitude).abs() < 0.8
     };
-    let place = named(&found.name, language, "10")
+    // The name is English. Look the place up under it, then ask what this language calls it.
+    let place = named(&found.name, "en", "10")
         .unwrap_or_default()
         .into_iter()
         .filter(near)
         .max_by(|a, b| a.population.total_cmp(&b.population))
+        .and_then(|p| get(PLACE, &[("id", &p.id.to_string()), ("language", language)]).ok())
+        .and_then(|v| place(&v))
         .unwrap_or(found);
     *LAST.lock().unwrap() = Some((Instant::now(), language.into(), place.clone()));
     Ok(place)
@@ -151,6 +158,7 @@ fn here(language: &str) -> Result<Place, &'static str> {
 fn city(v: &Value) -> Option<Place> {
     let text = |k: &str| v.get(k).and_then(Value::as_str);
     Some(Place {
+        id: 0,
         name: text("city")?.to_owned(),
         region: String::new(),
         latitude: text("latitude")?.parse().ok()?,
@@ -168,27 +176,29 @@ fn places(found: &Value) -> Vec<Place> {
     let Some(Value::Arr(results)) = found.get("results") else {
         return Vec::new();
     };
-    let place = |r: &Value| {
-        let text = |k: &str| r.get(k).and_then(Value::as_str).unwrap_or("");
-        let region: Vec<&str> = [text("admin1"), text("country")]
-            .into_iter()
-            .filter(|t| !t.is_empty() && *t != text("name"))
-            .collect();
-        Some(Place {
-            // The bar parts name and coordinates in the settings.
-            name: r.get("name")?.as_str()?.replace('|', " "),
-            region: region.join(", "),
-            latitude: r.get("latitude")?.as_f64()?,
-            longitude: r.get("longitude")?.as_f64()?,
-            population: r.get("population").and_then(Value::as_f64).unwrap_or(0.0),
-        })
-    };
     // Airports, lakes and mountains have names too.
     let lived_in = |r: &&Value| {
         let kind = r.get("feature_code").and_then(Value::as_str);
         kind.is_none_or(|k| k.starts_with("PPL"))
     };
     results.iter().filter(lived_in).filter_map(place).collect()
+}
+
+fn place(r: &Value) -> Option<Place> {
+    let text = |k: &str| r.get(k).and_then(Value::as_str).unwrap_or("");
+    let region: Vec<&str> = [text("admin1"), text("country")]
+        .into_iter()
+        .filter(|t| !t.is_empty() && *t != text("name"))
+        .collect();
+    Some(Place {
+        id: r.get("id").and_then(Value::as_i64).unwrap_or(0),
+        // The bar parts name and coordinates in the settings.
+        name: r.get("name")?.as_str()?.replace('|', " "),
+        region: region.join(", "),
+        latitude: r.get("latitude")?.as_f64()?,
+        longitude: r.get("longitude")?.as_f64()?,
+        population: r.get("population").and_then(Value::as_f64).unwrap_or(0.0),
+    })
 }
 
 /// One line with what the widget shows: `days` holds date, code, highest and lowest temperature.
