@@ -28,7 +28,8 @@ decoder. When nothing moves, nothing is drawn.
 
 **What you get**
 
-- Your installed apps in the order you like. Hold OK to move or remove one.
+- Your installed apps in the order you like, five, six or seven in a row. Hold OK to move or remove one.
+- Date and weather above the apps, if you want them. Both are off at first.
 - New apps come from LG's app store, which has a tile of its own. What you install there appears on the Home Screen.
 - Inputs, brightness, night mode and screen off in one small menu next to the clock.
 - Picture, sound, network and system settings in one place, including the ones LG hides several levels deep.
@@ -90,8 +91,9 @@ A TV that is rooted already skips the first half.
 partition is not changed. A small program takes the place of LG's home screen each time the TV starts, by covering
 one file in memory. [docs/home-screen.md](docs/home-screen.md) has the details, and what turned out not to work.
 
-**On your network** the TV talks to nobody because of Offpixel, except to cameras and videos you add yourself, and to
-GitHub when you press **Check for Updates**. There is no
+**On your network** the TV talks to nobody because of Offpixel, except to cameras and videos you add yourself, to
+GitHub when you press **Check for Updates**, and to [Open-Meteo](https://open-meteo.com) if you turn on the weather. It gets the
+name of the city you typed, and nothing else. There is no
 telemetry. The Mac app asks GitHub for a newer version when it opens. The control service on the TV listens to the TV
 itself only and refuses requests from web pages.
 

@@ -7,6 +7,7 @@
 //!   gfx, sdl   drawing          home       tiles, pill, drop-down panel
 //!   net        everything async  menu, pages, keyboard   settings
 //!   wall       video wallpapers          main       event loop, screensaver, camera view
+//!   widgets    date and weather
 
 mod gfx;
 mod home;
@@ -17,6 +18,7 @@ mod net;
 mod pages;
 mod sdl;
 mod wall;
+mod widgets;
 
 use gfx::{rect, rgb, smooth, Align, Gfx, Image, Spring, Style, Tex, BLACK, H, W, WHITE};
 use home::CAMERA;
@@ -110,6 +112,11 @@ struct App {
     icons: Icons,
     /// The video catalogue in use: its address, and a stamp that changes when its content does.
     catalog: (String, String),
+    /// The last question about the weather, when it was asked, and when the last answers came.
+    weather_question: String,
+    weather_asked: Instant,
+    weather_known: Instant,
+    weather_got: Instant,
     net: Net,
     st: State,
     wall: wall::Wall,
@@ -276,6 +283,10 @@ impl App {
             apps: Vec::new(),
             icons: Icons::new(format!("{dir}/icons")),
             catalog: ("-".into(), String::new()),
+            weather_question: String::new(),
+            weather_asked: Instant::now(),
+            weather_known: Instant::now(),
+            weather_got: Instant::now(),
             wallpapers: format!("{dir}/wallpapers"),
             net,
             st,
@@ -332,7 +343,8 @@ impl App {
     fn load_art(&self, app: &home::App) {
         // Prepared at the size of the focused tile, so it is sharp when it matters.
         let k = 1.0 + home::LIFT;
-        let small = ((home::TILE_W * k) as i32, (home::TILE_H * k) as i32);
+        let grid = self.home.look.grid;
+        let small = ((grid.w * k) as i32, (grid.h * k) as i32);
         let large = (OPEN_W as i32, OPEN_H as i32);
         let own = format!("{}/tiles/{}", self.base, app.id.replace(':', "-"));
         let ground = Some(rgb(app.tint));
@@ -617,6 +629,27 @@ impl App {
                 self.raise |= rest == "com.webos.app.home";
                 self.regain();
             }
+            "weather" => {
+                self.weather_known = Instant::now();
+                match rest.strip_prefix("error ") {
+                    Some(why) => {
+                        self.st.weather_error = why.into();
+                        // Yesterday's weather is worse than none.
+                        if self.weather_got.elapsed() > WEATHER_STALE {
+                            self.st.weather = None;
+                        }
+                    }
+                    None => {
+                        self.st.weather_error.clear();
+                        self.weather_got = Instant::now();
+                        self.st.weather = offpixel_json::parse(rest)
+                            .ok()
+                            .and_then(|v| widgets::Weather::read(&v));
+                    }
+                }
+                self.menu.refresh(&self.st);
+                self.dirty = true;
+            }
             "update" => match rest.split_once(' ') {
                 Some((what @ ("done" | "failed"), version)) => {
                     let text = if what == "done" {
@@ -705,6 +738,16 @@ impl App {
             );
         }
         lang::choose(&self.st.pref("language", "auto"));
+        let look = home::Look::read(&self.st);
+        if look != self.home.look {
+            let resized = look.grid != self.home.look.grid;
+            self.home.look = look;
+            if resized {
+                for app in &self.apps {
+                    self.load_art(app);
+                }
+            }
+        }
         let shuffle = self.st.flag("shuffle", false);
         self.wall.arrange(
             &self.st.list("screensaverOrder"),
@@ -766,6 +809,28 @@ impl App {
             json(&cameras)
         );
         let _ = std::fs::write(&self.cache, text);
+    }
+
+    /// Ask for the weather now and then, but only while somebody wants to see it.
+    fn follow_weather(&mut self) {
+        let place = self.st.pref("weatherPlace", "");
+        let off = self.st.pref("widgetWeather", "off") == "off" || place.trim().is_empty();
+        if off || !self.front || !self.awake {
+            return;
+        }
+        let unit = self.st.pref("weatherUnit", "c");
+        let question = format!("weather {unit} {} {}", lang::code(), place.trim());
+        let answered = self.weather_known > self.weather_asked;
+        let pause = match (answered, self.st.weather_error.is_empty()) {
+            (true, true) => Duration::from_secs(30 * 60),
+            (true, false) => Duration::from_secs(5 * 60),
+            (false, _) => Duration::from_secs(20),
+        };
+        if question != self.weather_question || self.weather_asked.elapsed() > pause {
+            self.net.daemon(&question);
+            self.weather_question = question;
+            self.weather_asked = Instant::now();
+        }
     }
 
     // ---- screensaver ------------------------------------------------------------------------------
@@ -880,6 +945,7 @@ impl App {
             };
             self.serve(request);
         }
+        self.follow_weather();
         let minutes: f32 = self.st.pref("saverMinutes", "5").parse().unwrap_or(5.0);
         let idle = self.last_input.elapsed().as_secs_f32() >= minutes * 60.0;
         if idle && self.front && self.awake && self.st.flag("saver", true) {
@@ -1143,6 +1209,8 @@ impl Icons {
     }
 }
 
+/// How long the last weather is good for when there is no newer one.
+const WEATHER_STALE: Duration = Duration::from_secs(3 * 60 * 60);
 /// Logo out, then the home screen in.
 const START_OUT: f32 = 1.0;
 

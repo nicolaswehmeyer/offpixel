@@ -118,6 +118,11 @@ pub enum Icon {
     Minus,
     Plus,
     Power,
+    Cloud,
+    Rain,
+    Snow,
+    Storm,
+    Fog,
 }
 
 #[derive(Clone, Copy, PartialEq)]

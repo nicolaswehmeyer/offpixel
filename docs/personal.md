@@ -46,6 +46,14 @@ Screen, Video Source. It has to start with `http://`.
 `file` and `poster` are relative to the catalogue. Videos may be 4K HEVC; the TV decodes them in hardware. The poster
 has to be the first frame of the video, 1920 x 1080: it bridges the moment until the video runs.
 
+## Widgets and layout
+
+Settings, Home Screen, **Widgets** puts the date and the weather above the apps, now or with a forecast for six days. The
+weather comes from [Open-Meteo](https://open-meteo.com) (CC BY 4.0), without an account. It is asked for every half hour while the home
+screen is in front, and not at all while the widget is off.
+
+**Layout**, next to it, sets the size of the tiles, whether all apps show their names, and the dark glass behind the rows.
+
 ## Startup logo
 
 Any PNG with a transparent or black background. Choose it in the Mac app with **Startup logo**, or send it with

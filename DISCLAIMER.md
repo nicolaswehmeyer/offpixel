@@ -26,4 +26,5 @@ LG, webOS and all other names and logos belong to their owners and are used only
 with. Offpixel contains no software or firmware by LG and does not circumvent copy protection.
 
 **Your data.** Offpixel collects nothing. When the Mac app opens, it asks GitHub for the latest version; GitHub sees your IP
-address, as with every website. The TV does the same when you check for updates there. What you enter, such as camera addresses, stays on your TV.
+address, as with every website. The TV does the same when you check for updates there.
+If you turn on the weather, the TV sends the city you entered to Open-Meteo.com every half hour while the home screen is in use. What you enter, such as camera addresses, stays on your TV.

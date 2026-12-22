@@ -5,6 +5,7 @@
 use crate::gfx::Icon;
 use crate::lang::{fill, tr};
 use crate::wall::Clip;
+use crate::widgets::Weather;
 use offpixel_json::Value;
 use std::collections::HashMap;
 
@@ -54,6 +55,9 @@ pub struct State {
     pub prefs: HashMap<String, Value>,
     pub clips: Vec<Clip>,
     pub update: Update,
+    pub weather: Option<Weather>,
+    /// Why there is no weather: `place` or `offline`.
+    pub weather_error: String,
     /// Text typed into a form, by field key.
     pub form: HashMap<&'static str, String>,
     /// One-off results shown in a row, by row label.
@@ -197,6 +201,8 @@ pub enum Page {
     Care,
     Sharing,
     ShareWifi,
+    Layout,
+    Widgets,
     Inputs,
     Input(String),
     Energy,
@@ -398,6 +404,8 @@ impl Page {
             Page::Care => "OLED Care",
             Page::Sharing => "Sharing",
             Page::ShareWifi => "Share Wi-Fi",
+            Page::Layout => "Layout",
+            Page::Widgets => "Widgets",
             Page::Inputs => "Inputs",
             Page::Input(id) => {
                 return input(st, id)
@@ -456,7 +464,8 @@ impl Page {
             Page::Energy => Icon::Power,
             Page::Wifi | Page::ShareWifi => Icon::Network,
             Page::Processes => Icon::Perf,
-            Page::Clips | Page::Tiles => Icon::Launcher,
+            Page::Clips | Page::Tiles | Page::Layout => Icon::Launcher,
+            Page::Widgets => Icon::Sun,
             Page::ManageCameras | Page::Camera(_) => Icon::Cameras,
             Page::Services => Icon::Homebrew,
             Page::Update => Icon::System,
@@ -838,6 +847,8 @@ impl Page {
                 let speeds = [("1", "Normal"), ("0.75", "Slow"), ("0.5", "Very Slow"), ("0.35", "Slow Motion")];
                 vec![
                     open("Apps", Page::Tiles).hint("Choose which apps appear on the Home Screen."),
+                    open("Layout", Page::Layout).hint("Size, names and background of the tiles."),
+                    open("Widgets", Page::Widgets).hint("Date and weather above the apps."),
                     local("startLogo", "offpixel", "Startup Logo", &[("offpixel", "Offpixel"), ("own", "Custom"), ("off", "Off")]).hint("Custom shows the picture you sent to the TV with the Offpixel app for Mac."),
                     system("bootHome", "Home Screen at Power On").hint("Turns on to the Home Screen instead of the last input. An input with a signal stays on screen."),
                     pref("liveWallpaper", true, "Video Wallpaper").hint("Plays screen saver videos behind your apps."),
@@ -853,6 +864,26 @@ impl Page {
                     act("Restart Home Screen", Do::Restart).hint("Apps keep running."),
                 ]
             }
+            Page::Layout => vec![
+                local("tileSize", "medium", "Tile Size", &[("small", "Small"), ("medium", "Medium"), ("large", "Large")])
+                    .hint("Seven, six or five apps in a row."),
+                local("tileNames", "focus", "App Names", &[("focus", "Selected App"), ("always", "All Apps"), ("off", "Off")]),
+                pref("shelves", true, "Row Background").hint("The dark glass behind each row."),
+            ],
+            Page::Widgets => vec![
+                pref("widgetDate", false, "Date"),
+                local("widgetWeather", "off", "Weather", &[("off", "Off"), ("now", "Current"), ("week", "Forecast")]).hint(
+                    match (st.weather_error.as_str(), st.pref("weatherPlace", "").is_empty()) {
+                        (_, true) => "Enter a location to see the weather.",
+                        ("place", _) => "There is no place with this name.",
+                        ("offline", _) => "The weather is not available right now.",
+                        _ => "Weather data by Open-Meteo.com.",
+                    },
+                ),
+                Row::new("Location", Show::Field(st.pref("weatherPlace", "")), Do::EditPref("weatherPlace"))
+                    .hint("City for the weather. Only this name is sent to Open-Meteo.com."),
+                local("weatherUnit", "c", "Temperature", &[("c", "Celsius"), ("f", "Fahrenheit")]),
+            ],
             Page::Clips => {
                 let off = st.list("aerialsOff");
                 st.clips
@@ -1065,6 +1096,8 @@ pub fn all() -> Vec<Page> {
         Care,
         Sharing,
         ShareWifi,
+        Layout,
+        Widgets,
         Inputs,
         Energy,
         Remote,

@@ -4,6 +4,7 @@
 
 use crate::gfx::Image;
 use crate::sdl;
+pub use offpixel_json::quote;
 use offpixel_json::Value;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
@@ -234,20 +235,6 @@ fn http(host: &str, path: &str, body: Option<&str>, timeout: u64) -> Option<Vec<
     let head = reply.windows(4).position(|w| w == b"\r\n\r\n")?;
     let ok = reply.get(9..12)? == b"200";
     ok.then(|| reply.split_off(head + 4))
-}
-
-/// JSON string literal.
-pub fn quote(s: &str) -> String {
-    let mut out = String::from("\"");
-    for c in s.chars() {
-        match c {
-            '"' | '\\' => out.extend(['\\', c]),
-            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
-            c => out.push(c),
-        }
-    }
-    out.push('"');
-    out
 }
 
 /// Percent-encode a query value.

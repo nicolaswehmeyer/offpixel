@@ -8,21 +8,77 @@ use crate::menu::{highlight, switch};
 use crate::net::Net;
 use crate::pages::State;
 use crate::sdl::Rect;
+use crate::widgets;
 use crate::{json, Key, Request};
 use offpixel_json::Value;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
-const COLS: usize = 6;
-pub const TILE_W: f32 = 260.0;
-pub const TILE_H: f32 = 146.0;
+/// Tiles of a row, and the measures that follow from their number. Two rows always end at the same height.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Grid {
+    cols: usize,
+    pub w: f32,
+    pub h: f32,
+    top: f32,
+    pitch: f32,
+}
+
+impl Grid {
+    pub fn new(cols: usize) -> Grid {
+        let w = ((W - 2.0 * LEFT + GUTTER) / cols as f32 - GUTTER).round();
+        let h = (w * 146.0 / 260.0).round();
+        let pitch = h + 98.0;
+        Grid {
+            cols,
+            w,
+            h,
+            top: 964.0 - h - pitch,
+            pitch,
+        }
+    }
+
+    fn slot(&self, i: usize) -> (f32, f32) {
+        let (col, row) = (i % self.cols, i / self.cols);
+        (
+            LEFT + col as f32 * (self.w + GUTTER),
+            self.top + row as f32 * self.pitch,
+        )
+    }
+}
+
+/// How the user wants the tiles.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Look {
+    pub grid: Grid,
+    /// Opacity of a name whose tile does not have the focus, and of one whose tile has.
+    pub names: (f32, f32),
+    pub shelves: bool,
+}
+
+impl Look {
+    pub fn read(st: &State) -> Look {
+        Look {
+            grid: Grid::new(match st.pref("tileSize", "medium").as_str() {
+                "large" => 5,
+                "small" => 7,
+                _ => 6,
+            }),
+            names: match st.pref("tileNames", "focus").as_str() {
+                "always" => (0.72, 1.0),
+                "off" => (0.0, 0.0),
+                _ => (0.0, 1.0),
+            },
+            shelves: st.flag("shelves", true),
+        }
+    }
+}
+
 pub const TILE_R: f32 = 22.0;
 /// How much a focused tile grows.
 pub const LIFT: f32 = 0.10;
 const LEFT: f32 = 80.0;
 const GUTTER: f32 = 40.0;
-const SHELF_Y: f32 = 574.0;
-const SHELF_PITCH: f32 = 244.0;
 
 /// Whatever a tile opens: an app of the TV or a camera.
 #[derive(Clone, Debug, PartialEq)]
@@ -137,19 +193,12 @@ pub struct Home {
     camera_ready: bool,
     /// The user has chosen a tile; until then the first one has the focus.
     chosen: bool,
+    pub look: Look,
 }
 
 /// The id of a camera, if that is what a tile stands for.
 fn camera(id: &str) -> Option<&str> {
     id.strip_prefix(CAMERA)
-}
-
-fn slot(i: usize) -> (f32, f32) {
-    let (col, row) = (i % COLS, i / COLS);
-    (
-        LEFT + col as f32 * (TILE_W + GUTTER),
-        SHELF_Y + row as f32 * SHELF_PITCH,
-    )
 }
 
 impl Home {
@@ -177,6 +226,7 @@ impl Home {
             away: None,
             camera_ready: false,
             chosen: false,
+            look: Look::read(&State::default()),
         }
     }
 
@@ -202,7 +252,7 @@ impl Home {
                     ..before.swap_remove(old)
                 },
                 None => {
-                    let (x, y) = slot(i);
+                    let (x, y) = self.look.grid.slot(i);
                     Tile {
                         app: app.clone(),
                         focus: Spring::default(),
@@ -225,9 +275,15 @@ impl Home {
     }
 
     fn settle(&mut self) {
+        let grid = self.look.grid;
         for (i, t) in self.tiles.iter_mut().enumerate() {
-            (t.x.to, t.y.to) = slot(i);
+            (t.x.to, t.y.to) = grid.slot(i);
         }
+    }
+
+    /// How visible things above the tiles are: they make room when the rows move up.
+    pub fn headroom(&self) -> f32 {
+        1.0 - (self.scroll.x / 120.0).clamp(0.0, 1.0)
     }
 
     /// Back to the plain home screen, e.g. on the Home key.
@@ -263,12 +319,13 @@ impl Home {
 
     fn tile_pose(&self, t: &Tile) -> Rect {
         let f = t.focus.x;
+        let Grid { w, h, .. } = self.look.grid;
         let grow = (LIFT - 0.05 * self.press.x) * f / 2.0;
         rect(
-            t.x.x - TILE_W * grow,
-            t.y.x - self.scroll.x - TILE_H * grow - 2.0 * f,
-            TILE_W * (1.0 + 2.0 * grow),
-            TILE_H * (1.0 + 2.0 * grow),
+            t.x.x - w * grow,
+            t.y.x - self.scroll.x - h * grow - 2.0 * f,
+            w * (1.0 + 2.0 * grow),
+            h * (1.0 + 2.0 * grow),
         )
     }
 
@@ -367,14 +424,17 @@ impl Home {
         self.chosen = true;
         match self.zone {
             Zone::Tiles => {
-                let (col, n) = (self.at % COLS, self.tiles.len());
+                let (col, n) = (self.at % self.look.grid.cols, self.tiles.len());
                 match key {
                     Key::Left if col > 0 => self.at -= 1,
-                    Key::Right if col + 1 < COLS && self.at + 1 < n => self.at += 1,
-                    Key::Up if self.at < COLS => self.zone = Zone::Pill,
-                    Key::Up => self.at -= COLS,
-                    Key::Down if n > 0 && self.at / COLS < (n - 1) / COLS => {
-                        self.at = (self.at + COLS).min(n - 1)
+                    Key::Right if col + 1 < self.look.grid.cols && self.at + 1 < n => self.at += 1,
+                    Key::Up if self.at < self.look.grid.cols => self.zone = Zone::Pill,
+                    Key::Up => self.at -= self.look.grid.cols,
+                    Key::Down
+                        if n > 0
+                            && self.at / self.look.grid.cols < (n - 1) / self.look.grid.cols =>
+                    {
+                        self.at = (self.at + self.look.grid.cols).min(n - 1)
                     }
                     Key::Ok => return self.open(),
                     _ => {}
@@ -418,8 +478,8 @@ impl Home {
                 let to = match key {
                     Key::Left => self.at.checked_sub(1),
                     Key::Right => Some(self.at + 1),
-                    Key::Up => self.at.checked_sub(COLS),
-                    Key::Down => Some((self.at + COLS).min(n - 1)),
+                    Key::Up => self.at.checked_sub(self.look.grid.cols),
+                    Key::Down => Some((self.at + self.look.grid.cols).min(n - 1)),
                     Key::Ok => {
                         self.finish_move(true);
                         let order = Value::Arr(self.order().into_iter().map(Value::Str).collect());
@@ -585,11 +645,10 @@ impl Home {
                     if click {
                         self.open_panel(st);
                     }
-                } else if let Some(i) = self
-                    .tiles
-                    .iter()
-                    .position(|t| rect(t.x.x, t.y.x - self.scroll.x, TILE_W, TILE_H).has(x, y))
-                {
+                } else if let Some(i) = self.tiles.iter().position(|t| {
+                    let Grid { w, h, .. } = self.look.grid;
+                    rect(t.x.x, t.y.x - self.scroll.x, w, h).has(x, y)
+                }) {
                     self.zone = Zone::Tiles;
                     self.at = i;
                     self.chosen = true;
@@ -618,7 +677,8 @@ impl Home {
         }
         self.camera_ready = slow.is_some();
         // The row above the focused one stays in view.
-        self.scroll.to = (self.at / COLS).saturating_sub(1) as f32 * SHELF_PITCH;
+        self.scroll.to =
+            (self.at / self.look.grid.cols).saturating_sub(1) as f32 * self.look.grid.pitch;
         busy |= self.scroll.step(dt, 0.35);
         self.pill.to = f32::from(self.zone == Zone::Pill);
         busy |= self.pill.step(dt, 0.25);
@@ -671,14 +731,15 @@ impl Home {
 
         // Rows on their way out at the top make room for the clock.
         let shown = |y: f32| ((y - 130.0) / 150.0).clamp(0.0, 1.0);
-        for row in 0..self.tiles.len().div_ceil(COLS) {
-            let alpha = shown(SHELF_Y + row as f32 * SHELF_PITCH - self.scroll.x);
-            let shelf = rect(
-                LEFT - 26.0,
-                SHELF_Y + row as f32 * SHELF_PITCH - self.scroll.x - 24.0,
-                W - 2.0 * LEFT + 52.0,
-                TILE_H + 48.0,
-            );
+        let Look {
+            grid,
+            names,
+            shelves,
+        } = self.look;
+        for row in 0..self.tiles.len().div_ceil(grid.cols) {
+            let y = grid.top + row as f32 * grid.pitch - self.scroll.x;
+            let alpha = shown(y) * f32::from(shelves);
+            let shelf = rect(LEFT - 26.0, y - 24.0, W - 2.0 * LEFT + 52.0, grid.h + 48.0);
             g.shadow(shelf.down(12.0), 40.0, 30, BLACK.a(0.28 * alpha));
             g.round(shelf, 40.0, rgb(0x26262b).a(0.42 * alpha));
         }
@@ -717,15 +778,23 @@ impl Home {
                     );
                 }
             }
-            g.text(
+            let name = names.0 + (names.1 - names.0) * f;
+            g.text_fit(
                 Style::Body,
-                t.x.x + TILE_W / 2.0,
-                t.y.x - self.scroll.x + TILE_H + 45.0,
+                t.x.x + grid.w / 2.0,
+                t.y.x - self.scroll.x + grid.h + 45.0,
                 Align::Center,
+                // Only a name that stands alone may be wider than its tile.
+                if names.0 > 0.0 {
+                    grid.w + 24.0
+                } else {
+                    2.0 * grid.w
+                },
                 &app.name,
-                WHITE.a(f * alpha),
+                WHITE.a(name * alpha),
             );
         }
+        widgets::draw(g, st, crate::local_time(), self.headroom());
         self.draw_pill(g, clock);
         self.draw_panel(g, st);
         self.draw_context(g, st);
@@ -854,7 +923,7 @@ impl Home {
         let labels = self.context_labels(st);
         let tile = &self.tiles[self.at];
         let (w, h) = (470.0, 24.0 + labels.len() as f32 * 72.0);
-        let (cx, bottom) = (tile.x.x + TILE_W / 2.0, tile.y.x - 26.0);
+        let (cx, bottom) = (tile.x.x + self.look.grid.w / 2.0, tile.y.x - 26.0);
         let r = rect((cx - w / 2.0).clamp(40.0, W - 40.0 - w), bottom - h, w, h);
         let mut hits = Vec::new();
         g.group(

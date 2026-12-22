@@ -10,14 +10,17 @@
 //! character set and passed as a process argument, never through a shell.
 //!
 //! UI to daemon: `launch <app>`, `screenoff`, `video load|live <url> <window>`,
-//!               `video play|pause|stop`, `video rate <r>`, `update check|install`
+//!               `video play|pause|stop`, `video rate <r>`, `update check|install`,
+//!               `weather <c|f> <language> <place>`
 //! Daemon to UI: `home`, `fg <app>`, `power <state>`, `video ready <ms>`, `video time <ms>`, `video end`,
 //!               `video error <why>`, `update none|installing`, `update available <version>`,
-//!               `update progress <percent>`, `update error <why>`, `update done|failed <version>`
+//!               `update progress <percent>`, `update error <why>`, `update done|failed <version>`,
+//!               `weather <json>`, `weather error <why>`
 
 mod luna;
 mod player;
 mod update;
+mod weather;
 
 use player::Player;
 use std::io::{BufRead, BufReader, Write};
@@ -202,6 +205,10 @@ fn serve(ui: UnixStream, link: Link, player: Player) {
         let _ = std::fs::remove_file(update::RESULT);
     }
     for line in BufReader::new(reader).lines().map_while(Result::ok) {
+        if let Some(request) = line.strip_prefix("weather ") {
+            weather::handle(request, &link);
+            continue;
+        }
         let mut words = line.split(' ');
         match (words.next(), words.next(), words.next(), words.next()) {
             (Some("launch"), Some(id), None, _) => launch(id),
