@@ -730,7 +730,7 @@ impl Home {
         g.fade_down(rect(0.0, 260.0, W, H - 260.0), BLACK.a(0.72));
 
         // Before the tiles, which its shade must not dim.
-        widgets::draw(g, st, crate::local_time(), self.headroom());
+        widgets::draw(g, st, art, crate::local_time(), clock, self.headroom());
 
         // Rows on their way out at the top make room for the clock.
         let shown = |y: f32| ((y - 130.0) / 150.0).clamp(0.0, 1.0);
@@ -797,7 +797,16 @@ impl Home {
                 WHITE.a(name * alpha),
             );
         }
+        // One clock is enough.
+        let clock = if st.flag("widgetClock", false) {
+            ""
+        } else {
+            clock
+        };
         self.draw_pill(g, clock);
+        if st.offline {
+            self.draw_offline(g);
+        }
         self.draw_panel(g, st);
         self.draw_context(g, st);
     }
@@ -805,16 +814,36 @@ impl Home {
     fn draw_pill(&mut self, g: &Gfx, clock: &str) {
         let f = self.pill.x;
         let time = g.text_width(Style::BodyEm, clock);
-        let w = 28.0 + time + 18.0 + 36.0 + 22.0;
+        let gap = if clock.is_empty() { 0.0 } else { 18.0 };
+        let before = if clock.is_empty() { 16.0 } else { 28.0 };
+        let w = before + time + gap + 36.0 + if clock.is_empty() { 16.0 } else { 22.0 };
         let r = rect(W - LEFT - w, 56.0, w, 68.0);
         self.pill_rect = r;
         let r = r.grow(2.0 * f);
         g.shadow(r.down(8.0 + 6.0 * f), 34.0, 26, BLACK.a(0.30 + 0.15 * f));
         g.round(r, r.h / 2.0, rgb(0x2a2a30).a(0.55).mix(WHITE.a(0.96), f));
         let ink = WHITE.mix(BLACK, f);
-        g.text(Style::BodyEm, r.x + 28.0, r.mid(), Align::Left, clock, ink);
-        let gear = r.x + 28.0 + time + 18.0 + 18.0;
+        g.text(
+            Style::BodyEm,
+            r.x + before,
+            r.mid(),
+            Align::Left,
+            clock,
+            ink,
+        );
+        let gear = r.x + before + time + gap + 18.0;
         g.icon(Icon::Gear, 36, gear, r.mid(), ink.a(0.92));
+    }
+
+    /// Says so beside the clock, for as long as the internet cannot be reached.
+    fn draw_offline(&self, g: &Gfx) {
+        let text = tr("No Internet Connection");
+        let w = 24.0 + 32.0 + 14.0 + g.text_width(Style::Body, text) + 28.0;
+        let r = rect(self.pill_rect.x - 16.0 - w, self.pill_rect.y, w, 68.0);
+        g.shadow(r.down(8.0), 34.0, 26, BLACK.a(0.3));
+        g.round(r, 34.0, rgb(0x2a2a30).a(0.72));
+        g.icon(Icon::Offline, 32, r.x + 40.0, r.mid(), WHITE.a(0.92));
+        g.text(Style::Body, r.x + 70.0, r.mid(), Align::Left, text, WHITE);
     }
 
     fn draw_panel(&mut self, g: &Gfx, st: &State) {

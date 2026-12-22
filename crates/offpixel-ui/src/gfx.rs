@@ -80,6 +80,7 @@ pub enum Style {
     Body,
     BodyEm,
     Caption1,
+    Clock,
     Icon(u8),
 }
 
@@ -91,6 +92,7 @@ impl Style {
             Style::Body => ("body", 29),
             Style::BodyEm => ("body-em", 29),
             Style::Caption1 => ("caption1", 25),
+            Style::Clock => ("clock", 104),
             Style::Icon(px) => ("icons", px as i32),
         }
     }
@@ -123,6 +125,7 @@ pub enum Icon {
     Snow,
     Storm,
     Fog,
+    Offline,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -178,6 +181,27 @@ impl Image {
             h: h as i32,
             px,
         })
+    }
+
+    /// A picture from a function of the position, opaque, its colours from 0 to 1.
+    pub fn paint(w: i32, h: i32, color: impl Fn(f32, f32) -> [f32; 3]) -> Image {
+        let mut px = Vec::with_capacity((w * h * 4) as usize);
+        for i in 0..w * h {
+            let c = color((i % w) as f32 + 0.5, (i / w) as f32 + 0.5);
+            px.extend(c.map(|v| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8));
+            px.push(255);
+        }
+        Image { w, h, px }
+    }
+
+    #[cfg(test)]
+    pub fn bytes(&self) -> &[u8] {
+        &self.px
+    }
+
+    #[cfg(test)]
+    pub fn same_as(&self, other: &Image) -> bool {
+        self.px == other.px
     }
 
     /// Area-average down to `w` x `h`: what keeps logos crisp instead of shimmering.
@@ -273,8 +297,12 @@ impl Image {
             .iter()
             .zip(outer)
             .all(|(a, b)| a.abs_diff(b) < 24);
-        let icon = if same { inner } else { icon };
-        let corner = first(&icon);
+        // Without a hairline nothing may be cut: some logos reach almost to the edge.
+        let framed = same && {
+            let logo = icon.cut(0, 0, icon.w, icon.h).trim(outer);
+            logo.w >= icon.w - 2 && logo.h >= icon.h - 2
+        };
+        let corner = first(if same { &inner } else { &icon });
         let own_ground = corner[3] > 250;
         let ground = match ground {
             None => [0; 4],
@@ -284,7 +312,7 @@ impl Image {
                 [byte(c.0), byte(c.1), byte(c.2), 255]
             }
         };
-        let logo = icon.trim(corner);
+        let logo = if framed { inner } else { icon }.trim(corner);
         // Never larger than the original, or it blurs.
         let scale = (w as f32 * 0.56 / logo.w as f32)
             .min(h as f32 * 0.5 / logo.h as f32)
@@ -308,6 +336,13 @@ impl Image {
                     let mixed = over[c] as u32 * a + px[to + c] as u32 * (255 - a);
                     px[to + c] = (mixed / 255) as u8;
                 }
+            }
+        }
+        if ground[3] > 0 {
+            // A little light from above, so that a plain colour does not look flat.
+            for (i, p) in px.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+                let light = 1.06 - 0.16 * (i as f32 / (w * h) as f32);
+                (0..3).for_each(|c| p[c] = (p[c] as f32 * light).min(255.0) as u8);
             }
         }
         Image { w, h, px }
@@ -914,6 +949,26 @@ impl Spring {
 mod tests {
     use super::*;
 
+    /// Draws tiles of real icons to look at: raw RGBA in, raw RGBA out, `<name>.<width>.<tint>`.
+    #[test]
+    #[ignore = "a tool for looking at tiles, see docs/building.md"]
+    fn tile_sheet() {
+        let dir = std::env::var("TILE_SHEET").unwrap();
+        for f in std::fs::read_dir(dir).unwrap().flatten() {
+            let (path, name) = (f.path(), f.file_name().into_string().unwrap());
+            let Some(name) = name.strip_suffix(".in") else {
+                continue;
+            };
+            let mut parts = name.rsplitn(3, '.');
+            let tint = u32::from_str_radix(parts.next().unwrap(), 16).unwrap();
+            let w: i32 = parts.next().unwrap().parse().unwrap();
+            let px = std::fs::read(&path).unwrap();
+            let h = px.len() as i32 / 4 / w;
+            let tile = Image::tile(Image { w, h, px }, Some(rgb(tint)), 572, 322).round(48.0);
+            std::fs::write(path.with_extension("out"), &tile.px).unwrap();
+        }
+    }
+
     #[test]
     fn spring_settles_without_overshoot() {
         let mut s = Spring {
@@ -960,7 +1015,7 @@ mod tests {
             (1, 1, &[255; 4][..])
         );
         let tile = Image::tile(icon([0; 4]), Some(rgb(0x102030)), 9, 5);
-        assert_eq!(tile.px[..4], [16, 32, 48, 255]);
+        assert_eq!(tile.px[..4], [16, 33, 50, 255], "lit from above");
         assert_eq!(tile.px[(2 * 9 + 4) * 4], 255, "logo in the middle");
     }
 

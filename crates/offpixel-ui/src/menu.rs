@@ -4,7 +4,7 @@
 use crate::gfx::{rect, rgb, Align, Color, Gfx, Icon, Spring, Style, Tex, BLACK, H, W, WHITE};
 use crate::keyboard::Keyboard;
 use crate::net::{encode, Net};
-use crate::pages::{guest_code, pick_rows, Do, Page, Row, Show, State, Update, SECTIONS};
+use crate::pages::{guest_code, pick_rows, Do, Page, Places, Row, Show, State, Update, SECTIONS};
 use crate::sdl::Rect;
 use crate::{json, Key, Request};
 use offpixel_json::Value;
@@ -86,8 +86,9 @@ fn draw_code(g: &Gfx, r: Rect, text: &str) {
     }
 }
 
-/// The field of the keyboard that is neither a preference nor part of a form.
+/// The fields of the keyboard that are neither a preference nor part of a form.
 const TV_NAME: &str = "tvName";
+const PLACE: &str = "place";
 
 pub struct Menu {
     pub shown: Spring,
@@ -615,6 +616,17 @@ impl Menu {
                 keyboard.pref = true;
                 self.keyboard = Some(keyboard);
             }
+            Do::FindPlace => {
+                self.keyboard = Some(Keyboard::new(PLACE, &row.label, String::new()));
+            }
+            Do::TakePlace(place) => {
+                let place = Value::Str(place);
+                self.net
+                    .save_prefs(&format!("{{\"weatherPlace\":{}}}", json(&place)));
+                st.prefs.insert("weatherPlace".into(), place);
+                st.places = Places::Nothing;
+                self.rebuild(st);
+            }
             Do::Rename => {
                 let name = st.text("/system", &["name"]).unwrap_or_default();
                 self.keyboard = Some(Keyboard::new(TV_NAME, &row.label, name));
@@ -688,6 +700,13 @@ impl Menu {
                 self.net
                     .save_prefs(&format!("{{\"{}\":{}}}", k.field, json(&text)));
                 st.prefs.insert(k.field.into(), text);
+            } else if k.field == PLACE {
+                let text = k.text.trim();
+                if !text.is_empty() {
+                    self.net
+                        .daemon(&format!("places {} {text}", crate::lang::code()));
+                    st.places = Places::Searching;
+                }
             } else if k.field == TV_NAME {
                 let name = k.text.trim();
                 if !name.is_empty() {

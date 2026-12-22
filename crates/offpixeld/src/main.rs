@@ -11,11 +11,11 @@
 //!
 //! UI to daemon: `launch <app>`, `screenoff`, `video load|live <url> <window>`,
 //!               `video play|pause|stop`, `video rate <r>`, `update check|install`,
-//!               `weather <c|f> <language> <place>`
+//!               `weather <c|f> <language> [<place>]`, `places <language> <text>`
 //! Daemon to UI: `home`, `fg <app>`, `power <state>`, `video ready <ms>`, `video time <ms>`, `video end`,
 //!               `video error <why>`, `update none|installing`, `update available <version>`,
 //!               `update progress <percent>`, `update error <why>`, `update done|failed <version>`,
-//!               `weather <json>`, `weather error <why>`
+//!               `weather <json>`, `weather error <why>`, `places <json>`, `places error <why>`, `net on|off`
 
 mod luna;
 mod player;
@@ -51,6 +51,7 @@ struct LinkState {
     serial: u64,
     foreground: String,
     power: String,
+    net: String,
 }
 
 impl Link {
@@ -63,10 +64,11 @@ impl Link {
     fn attach(&self, ui: UnixStream) -> u64 {
         let mut s = self.0.lock().unwrap();
         s.serial += 1;
-        let (serial, fg, power) = (s.serial, s.foreground.clone(), s.power.clone());
+        let now = [&s.foreground, &s.power, &s.net].map(String::clone);
+        let serial = s.serial;
         s.ui = Some((serial, ui));
         drop(s);
-        for line in [fg, power].iter().filter(|l| !l.is_empty()) {
+        for line in now.iter().filter(|l| !l.is_empty()) {
             self.send(line);
         }
         serial
@@ -113,6 +115,8 @@ fn main() {
     let (l, p) = (link.clone(), player.clone());
     std::thread::spawn(move || watch_power(l, p));
 
+    let l = link.clone();
+    std::thread::spawn(move || watch_connection(l));
     let l = link.clone();
     std::thread::spawn(move || watch_nothing(l));
     let l = link.clone();
@@ -207,6 +211,10 @@ fn serve(ui: UnixStream, link: Link, player: Player) {
     for line in BufReader::new(reader).lines().map_while(Result::ok) {
         if let Some(request) = line.strip_prefix("weather ") {
             weather::handle(request, &link);
+            continue;
+        }
+        if let Some(request) = line.strip_prefix("places ") {
+            weather::search(request, &link);
             continue;
         }
         let mut words = line.split(' ');
@@ -313,6 +321,37 @@ fn watch_power(link: Link, player: Player) {
             link.send(&line);
         },
     )
+}
+
+/// webOS itself checks whether the internet can be reached.
+fn watch_connection(link: Link) {
+    luna::follow(
+        "luna://com.webos.service.connectionmanager/getStatus",
+        "{\"subscribe\":true}",
+        |reply| {
+            let Some(online) = is_online(reply) else {
+                return;
+            };
+            let line = format!("net {}", if online { "on" } else { "off" });
+            let old = std::mem::replace(&mut link.0.lock().unwrap().net, line.clone());
+            if old != line {
+                link.send(&line);
+            }
+        },
+    )
+}
+
+fn is_online(status: &offpixel_json::Value) -> Option<bool> {
+    if let Some(known) = status
+        .get("isInternetConnectionAvailable")
+        .and_then(|v| v.as_bool())
+    {
+        return Some(known);
+    }
+    // Older versions only say it for each connection.
+    status.get("wifi").or(status.get("wired"))?;
+    let on = |k: &str| status.path(&[k, "onInternet"]).and_then(|v| v.as_str()) == Some("yes");
+    Some(on("wifi") || on("wired"))
 }
 
 fn launch(app_id: &str) {

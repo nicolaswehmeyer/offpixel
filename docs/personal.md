@@ -48,9 +48,13 @@ has to be the first frame of the video, 1920 x 1080: it bridges the moment until
 
 ## Widgets and layout
 
-Settings, Home Screen, **Widgets** puts the date and the weather above the apps, now or with a forecast for six days. The
-weather comes from [Open-Meteo](https://open-meteo.com) (CC BY 4.0), without an account. It is asked for every half hour while the home
-screen is in front, and not at all while the widget is off.
+Settings, Home Screen, **Widgets** puts a clock, the date and the weather above the apps. The sky behind the clock shows sun,
+clouds, fog, rain, snow or a thunderstorm, by day or by night. It is painted once when the weather changes, so it costs nothing
+in between.
+
+The weather comes from [Open-Meteo](https://open-meteo.com) (CC BY 4.0), without an account, every half hour while the home screen is in
+front, and not at all while the widget is off. A TV does not know where it is. Under **Location** you can choose a city;
+until you do, [GeoJS](https://www.geojs.io) looks up which one your internet address belongs to. That can be the next large city.
 
 **Layout**, next to it, sets the size of the tiles, whether all apps show their names, and the dark glass behind the rows.
 
@@ -62,7 +66,7 @@ Only use pictures you may use.
 
 ## Tiles
 
-A tile shows the app's own icon on its own colour. To use a picture of yours, place it on the TV as
+A tile shows the app's own logo on its own colour, so every app from LG's store gets one. To use a picture of yours, place it on the TV as
 `assets/tiles/<app id>.png`, 500 x 280, in Offpixel's app folder. `<app id>-logo.png` of the same size, transparent, is
 shown while the app opens.
 

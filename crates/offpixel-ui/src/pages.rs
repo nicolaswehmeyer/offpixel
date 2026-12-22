@@ -45,6 +45,45 @@ impl Update {
 }
 
 /// Everything the pages show.
+/// Answer to a search for a place.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum Places {
+    #[default]
+    Nothing,
+    Searching,
+    Failed,
+    Found(Vec<Place>),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Place {
+    pub label: String,
+    /// How the settings and the daemon write it: `name|latitude|longitude`.
+    pub value: String,
+}
+
+impl Places {
+    /// From a line of the daemon, without the leading `places`.
+    pub fn read(line: &str) -> Places {
+        let Ok(Value::Arr(all)) = offpixel_json::parse(line) else {
+            return Places::Failed;
+        };
+        let place = |p: &Value| {
+            let (name, region) = (p.get("name")?.as_str()?, p.get("region")?.as_str()?);
+            let at = |k: &str| p.get(k).and_then(Value::as_f64);
+            Some(Place {
+                label: if region.is_empty() {
+                    name.into()
+                } else {
+                    format!("{name}, {region}")
+                },
+                value: format!("{name}|{}|{}", at("latitude")?, at("longitude")?),
+            })
+        };
+        Places::Found(all.iter().filter_map(place).collect())
+    }
+}
+
 #[derive(Default)]
 pub struct State {
     /// Last reply per service path.
@@ -56,8 +95,11 @@ pub struct State {
     pub clips: Vec<Clip>,
     pub update: Update,
     pub weather: Option<Weather>,
-    /// Why there is no weather: `place` or `offline`.
+    /// Why there is no weather: `place`, `here` or `offline`.
     pub weather_error: String,
+    pub places: Places,
+    /// The internet has been out of reach for a while.
+    pub offline: bool,
     /// Text typed into a form, by field key.
     pub form: HashMap<&'static str, String>,
     /// One-off results shown in a row, by row label.
@@ -203,6 +245,7 @@ pub enum Page {
     ShareWifi,
     Layout,
     Widgets,
+    Place,
     Inputs,
     Input(String),
     Energy,
@@ -275,6 +318,9 @@ pub enum Do {
     EditPref(&'static str),
     /// The name of the TV.
     Rename,
+    /// Type the name of a place to look for, and take one of those found.
+    FindPlace,
+    TakePlace(String),
     /// Ask the service and forget the answer.
     Call(String),
     /// The same, but only on the second OK.
@@ -406,6 +452,7 @@ impl Page {
             Page::ShareWifi => "Share Wi-Fi",
             Page::Layout => "Layout",
             Page::Widgets => "Widgets",
+            Page::Place => "Location",
             Page::Inputs => "Inputs",
             Page::Input(id) => {
                 return input(st, id)
@@ -465,7 +512,7 @@ impl Page {
             Page::Wifi | Page::ShareWifi => Icon::Network,
             Page::Processes => Icon::Perf,
             Page::Clips | Page::Tiles | Page::Layout => Icon::Launcher,
-            Page::Widgets => Icon::Sun,
+            Page::Widgets | Page::Place => Icon::Sun,
             Page::ManageCameras | Page::Camera(_) => Icon::Cameras,
             Page::Services => Icon::Homebrew,
             Page::Update => Icon::System,
@@ -683,7 +730,7 @@ impl Page {
                 toggle("sound/lgSoundSync", "LG Sound Sync"),
             ],
             Page::General => vec![
-                local("language", "auto", "Language", &[("auto", "Same as TV"), ("en", "English"), ("de", "Deutsch")]).hint("Language of Offpixel. LG menus and apps keep their own."),
+                local("language", "auto", "Language", &[("auto", "Same as TV"), ("en", "English"), ("de", "Deutsch"), ("es", "Español"), ("fr", "Français")]).hint("Language of Offpixel. LG menus and apps keep their own."),
                 open("Sharing", Page::Sharing).hint("Name of the TV, AirPlay and screen sharing from Android and Windows."),
                 open("Inputs", Page::Inputs).hint("Name and icon of each HDMI input."),
                 open("Power", Page::Energy).hint("Quick Start+, standby light and LG logo."),
@@ -848,7 +895,7 @@ impl Page {
                 vec![
                     open("Apps", Page::Tiles).hint("Choose which apps appear on the Home Screen."),
                     open("Layout", Page::Layout).hint("Size, names and background of the tiles."),
-                    open("Widgets", Page::Widgets).hint("Date and weather above the apps."),
+                    open("Widgets", Page::Widgets).hint("Clock, date and weather above the apps."),
                     local("startLogo", "offpixel", "Startup Logo", &[("offpixel", "Offpixel"), ("own", "Custom"), ("off", "Off")]).hint("Custom shows the picture you sent to the TV with the Offpixel app for Mac."),
                     system("bootHome", "Home Screen at Power On").hint("Turns on to the Home Screen instead of the last input. An input with a signal stays on screen."),
                     pref("liveWallpaper", true, "Video Wallpaper").hint("Plays screen saver videos behind your apps."),
@@ -871,19 +918,44 @@ impl Page {
                 pref("shelves", true, "Row Background").hint("The dark glass behind each row."),
             ],
             Page::Widgets => vec![
+                pref("widgetClock", false, "Clock").hint("A large clock with a sky that follows the weather."),
                 pref("widgetDate", false, "Date"),
                 local("widgetWeather", "off", "Weather", &[("off", "Off"), ("now", "Current"), ("week", "Forecast")]).hint(
-                    match (st.weather_error.as_str(), st.pref("weatherPlace", "").is_empty()) {
-                        (_, true) => "Enter a location to see the weather.",
-                        ("place", _) => "There is no place with this name.",
-                        ("offline", _) => "The weather is not available right now.",
+                    match st.weather_error.as_str() {
+                        "here" => "Your city could not be found automatically. Choose one under Location.",
+                        "place" => "There is no place with this name.",
+                        "offline" => "The weather is not available right now.",
                         _ => "Weather data by Open-Meteo.com.",
                     },
                 ),
-                Row::new("Location", Show::Field(st.pref("weatherPlace", "")), Do::EditPref("weatherPlace"))
-                    .hint("City for the weather. Only this name is sent to Open-Meteo.com."),
+                Row::new("Location", Show::More(place_name(st)), Do::Open(Page::Place)).hint("The city for the weather."),
                 local("weatherUnit", "c", "Temperature", &[("c", "Celsius"), ("f", "Fahrenheit")]),
             ],
+            Page::Place => {
+                let chosen = st.pref("weatherPlace", "");
+                let mut rows = vec![
+                    Row::new("Automatic", Show::Check(chosen.is_empty()), Do::TakePlace(String::new())).hint(match &st.weather {
+                        Some(w) if chosen.is_empty() => fill("Your internet address suggests {}. GeoJS.io looks it up.", &[&w.place]),
+                        _ => tr("Finds the city of your internet address with GeoJS.io.").into(),
+                    }),
+                    Row::new("Search", Show::More(String::new()), Do::FindPlace).hint("Type a city or postcode."),
+                ];
+                if !chosen.is_empty() {
+                    rows.push(Row::new(place_name(st), Show::Check(true), Do::TakePlace(chosen.clone())));
+                }
+                match &st.places {
+                    Places::Nothing => {}
+                    Places::Searching => rows.push(info("Searching …", Some(String::new()))),
+                    Places::Failed => rows.push(info("No Internet Connection", Some(String::new()))),
+                    Places::Found(all) if all.is_empty() => rows.push(info("No Places Found", Some(String::new()))),
+                    Places::Found(all) => rows.extend(
+                        all.iter()
+                            .filter(|p| p.value != chosen)
+                            .map(|p| Row::new(p.label.clone(), Show::Check(false), Do::TakePlace(p.value.clone()))),
+                    ),
+                }
+                rows
+            }
             Page::Clips => {
                 let off = st.list("aerialsOff");
                 st.clips
@@ -1025,6 +1097,14 @@ impl Page {
     }
 }
 
+/// The place chosen for the weather.
+fn place_name(st: &State) -> String {
+    match st.pref("weatherPlace", "") {
+        p if p.is_empty() => tr("Automatic").into(),
+        p => p.split('|').next().unwrap_or_default().into(),
+    }
+}
+
 /// Name and password of the network guests may join.
 fn guest_network(st: &State) -> (String, String) {
     let name = match st.pref("guestWifiName", "") {
@@ -1098,6 +1178,7 @@ pub fn all() -> Vec<Page> {
         ShareWifi,
         Layout,
         Widgets,
+        Page::Place,
         Inputs,
         Energy,
         Remote,
@@ -1146,6 +1227,31 @@ mod tests {
         assert!(st.system("ssh") && st.system("lean.cloud") && !st.system("lean.ai"));
         // Switches the TV does not have are not offered.
         assert_eq!(Page::Services.rows(&st).len(), 2);
+    }
+
+    #[test]
+    fn found_places_can_be_chosen() {
+        let line = r#"[{"name":"Paris","region":"Texas, USA","latitude":33.6,"longitude":-95.5},{"name":"x"}]"#;
+        let Places::Found(found) = Places::read(line) else {
+            panic!()
+        };
+        assert_eq!(found.len(), 1);
+        assert_eq!(
+            (found[0].label.as_str(), found[0].value.as_str()),
+            ("Paris, Texas, USA", "Paris|33.6|-95.5")
+        );
+        assert_eq!(Places::read("error offline"), Places::Failed);
+        let mut st = State::default();
+        assert_eq!(Page::Place.rows(&st).len(), 2);
+        st.prefs
+            .insert("weatherPlace".into(), Value::Str(found[0].value.clone()));
+        st.places = Places::Found(found);
+        assert_eq!(
+            Page::Place.rows(&st).len(),
+            3,
+            "the chosen one is there only once"
+        );
+        assert_eq!(place_name(&st), "Paris");
     }
 
     #[test]

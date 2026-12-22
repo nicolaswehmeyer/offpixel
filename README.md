@@ -29,8 +29,9 @@ decoder. When nothing moves, nothing is drawn.
 **What you get**
 
 - Your installed apps in the order you like, five, six or seven in a row. Hold OK to move or remove one.
-- Date and weather above the apps, if you want them. Both are off at first.
-- New apps come from LG's app store, which has a tile of its own. What you install there appears on the Home Screen.
+- Widgets above the apps, if you want them: date, weather, and a clock with a small sky that follows the weather.
+- New apps come from LG's app store, which has a tile of its own. What you install there appears on the Home Screen, with a
+  tile made from the app's own logo and colour.
 - Inputs, brightness, night mode and screen off in one small menu next to the clock.
 - Picture, sound, network and system settings in one place, including the ones LG hides several levels deep.
 - A QR code on the TV lets guests join your Wi-Fi.
@@ -40,7 +41,7 @@ decoder. When nothing moves, nothing is drawn.
 - Network cameras as tiles, if you have any.
 - Switches for LG services you do not use. Everything stays on until you turn it off.
 
-The interface is available in English and German. It follows the TV, or you choose under Settings, General, Language.
+The interface is available in English, German, French and Spanish. It follows the TV, or you choose under Settings, General, Language.
 
 ## Will it work on my TV?
 
@@ -92,8 +93,9 @@ partition is not changed. A small program takes the place of LG's home screen ea
 one file in memory. [docs/home-screen.md](docs/home-screen.md) has the details, and what turned out not to work.
 
 **On your network** the TV talks to nobody because of Offpixel, except to cameras and videos you add yourself, to
-GitHub when you press **Check for Updates**, and to [Open-Meteo](https://open-meteo.com) if you turn on the weather. It gets the
-name of the city you typed, and nothing else. There is no
+GitHub when you press **Check for Updates**, and to
+[Open-Meteo](https://open-meteo.com) if you turn on the weather. Unless you choose a city, [GeoJS](https://www.geojs.io) is asked
+which one your internet address belongs to. There is no
 telemetry. The Mac app asks GitHub for a newer version when it opens. The control service on the TV listens to the TV
 itself only and refuses requests from web pages.
 

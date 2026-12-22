@@ -17,6 +17,7 @@ mod menu;
 mod net;
 mod pages;
 mod sdl;
+mod sky;
 mod wall;
 mod widgets;
 
@@ -114,6 +115,9 @@ struct App {
     catalog: (String, String),
     /// The last question about the weather, when it was asked, and when the last answers came.
     weather_question: String,
+    offline_since: Option<Instant>,
+    /// What the sky behind the clock shows.
+    scene: Option<(sky::Scene, bool)>,
     weather_asked: Instant,
     weather_known: Instant,
     weather_got: Instant,
@@ -286,6 +290,8 @@ impl App {
             icons: Icons::new(format!("{dir}/icons")),
             catalog: ("-".into(), String::new()),
             weather_question: String::new(),
+            offline_since: None,
+            scene: None,
             weather_asked: Instant::now(),
             weather_known: Instant::now(),
             weather_got: Instant::now(),
@@ -634,6 +640,18 @@ impl App {
                 self.raise |= rest == "com.webos.app.home";
                 self.regain();
             }
+            "net" => {
+                self.offline_since = (rest == "off").then(Instant::now);
+                if rest == "on" {
+                    // Do not wait for the next turn with what was missed.
+                    self.weather_question.clear();
+                }
+            }
+            "places" => {
+                self.st.places = pages::Places::read(rest);
+                self.menu.refresh(&self.st);
+                self.dirty = true;
+            }
             "weather" => {
                 self.weather_known = Instant::now();
                 match rest.strip_prefix("error ") {
@@ -819,8 +837,8 @@ impl App {
     /// Ask for the weather now and then, but only while somebody wants to see it.
     fn follow_weather(&mut self) {
         let place = self.st.pref("weatherPlace", "");
-        let off = self.st.pref("widgetWeather", "off") == "off" || place.trim().is_empty();
-        if off || !self.front || !self.awake {
+        let off = self.st.pref("widgetWeather", "off") == "off";
+        if off || !self.front || !self.awake || self.offline_since.is_some() {
             return;
         }
         let unit = self.st.pref("weatherUnit", "c");
@@ -951,6 +969,22 @@ impl App {
             self.serve(request);
         }
         self.follow_weather();
+        // Short gaps, as after waking up, are nobody's business.
+        let offline = self
+            .offline_since
+            .is_some_and(|t| t.elapsed() > OFFLINE_AFTER);
+        if offline != self.st.offline {
+            self.st.offline = offline;
+            self.dirty = true;
+        }
+        let scene = widgets::scene(&self.st, local_time().map_or(12, |t| t.hour));
+        if scene != self.scene {
+            self.scene = scene;
+            if let Some((scene, day)) = scene {
+                self.net
+                    .picture("art:sky", move || Some(sky::paint(scene, day)));
+            }
+        }
         let minutes: f32 = self.st.pref("saverMinutes", "5").parse().unwrap_or(5.0);
         let idle = self.last_input.elapsed().as_secs_f32() >= minutes * 60.0;
         if idle && self.front && self.awake && self.st.flag("saver", true) {
@@ -1214,6 +1248,8 @@ impl Icons {
     }
 }
 
+/// How long the internet has to be gone before the home screen says so.
+const OFFLINE_AFTER: Duration = Duration::from_secs(10);
 /// How long the last weather is good for when there is no newer one.
 const WEATHER_STALE: Duration = Duration::from_secs(3 * 60 * 60);
 /// Logo out, then the home screen in.

@@ -28,8 +28,9 @@ STYLES = {
     "title3": (48, 500, 8), "headline": (38, 600, 10),
     "body": (29, 500, 14), "body-em": (29, 600, 14),
     "caption1": (25, 500, 6),
+    "clock": (104, 500, -8),  # ours; tvOS has no style of this size
 }
-CHARS = [c for c in range(0x20, 0x7F)] + [ord(c) for c in "ÄÖÜäöüßéèêáàâóòôíìîúùûçñÉÈÀ°·–—−…„“”‚‘’›‹»«•×✓●▲▼↕€§©®™\u00a0"]
+CHARS = [c for c in range(0x20, 0x7F)] + [ord(c) for c in "ÄÖÜäöüßéèêëáàâóòôíìîïúùûçñœÉÈÊÀÂÁÍÓÚÔÎÇÑŒ¿¡°·–—−…„“”‚‘’›‹»«•×✓●▲▼↕€§©®™\u00a0"]
 
 
 def bake(src, name, px, weight, tracking, out):
