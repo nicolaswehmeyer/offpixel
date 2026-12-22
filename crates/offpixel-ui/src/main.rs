@@ -1249,7 +1249,7 @@ impl Icons {
 }
 
 /// How long the internet has to be gone before the home screen says so.
-const OFFLINE_AFTER: Duration = Duration::from_secs(10);
+const OFFLINE_AFTER: Duration = Duration::from_secs(5);
 /// How long the last weather is good for when there is no newer one.
 const WEATHER_STALE: Duration = Duration::from_secs(3 * 60 * 60);
 /// Logo out, then the home screen in.

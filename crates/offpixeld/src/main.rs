@@ -17,6 +17,7 @@
 //!               `update progress <percent>`, `update error <why>`, `update done|failed <version>`,
 //!               `weather <json>`, `weather error <why>`, `places <json>`, `places error <why>`, `net on|off`
 
+mod connection;
 mod luna;
 mod player;
 mod update;
@@ -74,6 +75,19 @@ impl Link {
         serial
     }
 
+    /// Passes the state of the connection on if it is news.
+    fn remember_net(&self, line: &str) {
+        let old = std::mem::replace(&mut self.0.lock().unwrap().net, line.into());
+        if old != line {
+            self.send(line);
+        }
+    }
+
+    fn shows(&self, app: &str) -> bool {
+        let s = self.0.lock().unwrap();
+        s.foreground.strip_prefix("fg ") == Some(app) && matches!(&*s.power, "" | "power Active")
+    }
+
     fn has_ui(&self) -> bool {
         self.0.lock().unwrap().ui.is_some()
     }
@@ -116,7 +130,9 @@ fn main() {
     std::thread::spawn(move || watch_power(l, p));
 
     let l = link.clone();
-    std::thread::spawn(move || watch_connection(l));
+    std::thread::spawn(move || connection::watch_webos(l));
+    let l = link.clone();
+    std::thread::spawn(move || connection::watch_dns(l));
     let l = link.clone();
     std::thread::spawn(move || watch_nothing(l));
     let l = link.clone();
@@ -321,37 +337,6 @@ fn watch_power(link: Link, player: Player) {
             link.send(&line);
         },
     )
-}
-
-/// webOS itself checks whether the internet can be reached.
-fn watch_connection(link: Link) {
-    luna::follow(
-        "luna://com.webos.service.connectionmanager/getStatus",
-        "{\"subscribe\":true}",
-        |reply| {
-            let Some(online) = is_online(reply) else {
-                return;
-            };
-            let line = format!("net {}", if online { "on" } else { "off" });
-            let old = std::mem::replace(&mut link.0.lock().unwrap().net, line.clone());
-            if old != line {
-                link.send(&line);
-            }
-        },
-    )
-}
-
-fn is_online(status: &offpixel_json::Value) -> Option<bool> {
-    if let Some(known) = status
-        .get("isInternetConnectionAvailable")
-        .and_then(|v| v.as_bool())
-    {
-        return Some(known);
-    }
-    // Older versions only say it for each connection.
-    status.get("wifi").or(status.get("wired"))?;
-    let on = |k: &str| status.path(&[k, "onInternet"]).and_then(|v| v.as_str()) == Some("yes");
-    Some(on("wifi") || on("wired"))
 }
 
 fn launch(app_id: &str) {
