@@ -5,7 +5,8 @@ cd "$(git rev-parse --show-toplevel)" || exit 2
 bad=0
 report() { [ -z "$2" ] || { printf '%s:\n%s\n' "$1" "$2" >&2; bad=1; }; }
 
-ip='(10|192\.168|172\.(1[6-9]|2[0-9]|3[01]))(\.[0-9]{1,3}){2,3}'
+# All four parts: "10.3.1" is a webOS version.
+ip='(10\.[0-9]{1,3}|192\.168|172\.(1[6-9]|2[0-9]|3[01]))(\.[0-9]{1,3}){2}'
 generic="$ip|([0-9a-f]{2}:){5}[0-9a-f]{2}|/(Users|home)/[a-z0-9._-]+/\.?(Dev|Doc|Desk|Lib|ssh|src|proj)|BEGIN [A-Z ]*PRIVATE KEY|[a-z0-9._%+-]+@(gmail|icloud|me|outlook|hotmail|gmx|web|yahoo)\.[a-z]+"
 # /home/root is the TV's own, the same on every device.
 report "Personal data in files" "$(git grep --cached -nIiE "$generic" -- ':!tools/check-privacy.sh' | grep -v '/home/root/')"

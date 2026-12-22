@@ -2,6 +2,7 @@
 //! multicast, so the computer's own subnets are searched for LG's control port as well.
 
 use std::collections::BTreeSet;
+use std::io::{self, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpStream, UdpSocket};
 use std::sync::mpsc::channel;
 use std::time::{Duration, Instant};
@@ -110,6 +111,62 @@ fn listening_neighbours(own: Ipv4Addr) -> Vec<Ipv4Addr> {
     rx.iter().collect()
 }
 
+/// The model, for example `OLED65C17LB`, from what the TV tells every device in the network. Nothing appears on it.
+pub fn model(ip: Ipv4Addr) -> Option<String> {
+    let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).ok()?;
+    socket
+        .set_read_timeout(Some(Duration::from_millis(1500)))
+        .ok()?;
+    socket.send_to(SEARCH.as_bytes(), (ip, 1900)).ok()?;
+    let mut buffer = [0u8; 2048];
+    let (n, _) = socket.recv_from(&mut buffer).ok()?;
+    let (port, path) = location(&String::from_utf8_lossy(&buffer[..n]), ip)?;
+    read_model(&description(ip, port, &path).ok()?)
+}
+
+/// Port and path of the description, which has to be on the TV itself.
+fn location(reply: &str, ip: Ipv4Addr) -> Option<(u16, String)> {
+    let line = reply
+        .lines()
+        .find(|l| l.to_ascii_lowercase().starts_with("location:"))?;
+    let address = line.split_once(':')?.1.trim();
+    let rest = address.strip_prefix(&format!("http://{ip}:"))?;
+    let (port, path) = rest.split_once('/')?;
+    let clean = path.bytes().all(|b| b.is_ascii_graphic());
+    clean.then_some((port.parse().ok()?, format!("/{path}")))
+}
+
+fn description(ip: Ipv4Addr, port: u16, path: &str) -> io::Result<String> {
+    let limit = Duration::from_secs(2);
+    let mut stream = TcpStream::connect_timeout(&SocketAddr::from((ip, port)), limit)?;
+    stream.set_read_timeout(Some(limit))?;
+    write!(
+        stream,
+        "GET {path} HTTP/1.0\r\nHost: {ip}:{port}\r\nConnection: close\r\n\r\n"
+    )?;
+    let mut text = Vec::new();
+    stream.take(64 << 10).read_to_end(&mut text)?;
+    Ok(String::from_utf8_lossy(&text).into_owned())
+}
+
+fn read_model(description: &str) -> Option<String> {
+    let tag = |name: &str| {
+        let (_, rest) = description.split_once(&format!("<{name}>"))?;
+        Some(rest.split_once('<')?.0.trim())
+    };
+    // Some descriptions say "LG Smart TV" in the first and the model in the second.
+    let is_model = |s: &&str| {
+        (5..=24).contains(&s.len())
+            && s.bytes().all(|b| b.is_ascii_alphanumeric())
+            && s.bytes().any(|b| b.is_ascii_digit())
+    };
+    [tag("modelName"), tag("modelNumber")]
+        .into_iter()
+        .flatten()
+        .find(is_model)
+        .map(str::to_owned)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -130,5 +187,25 @@ mod tests {
              utun3:\n\tinet 100.64.0.2 --> 100.64.0.2\n\tinet6 fe80::1\n"
         );
         assert_eq!(addresses(&text), [home]);
+    }
+
+    #[test]
+    fn the_model_is_taken_from_either_place() {
+        let plain = "<modelName>OLED65C17LB</modelName><modelNumber>1.0</modelNumber>";
+        assert_eq!(read_model(plain).as_deref(), Some("OLED65C17LB"));
+        let other = "<modelName>LG Smart TV</modelName><modelNumber>OLED65C17LB</modelNumber>";
+        assert_eq!(read_model(other).as_deref(), Some("OLED65C17LB"));
+        assert_eq!(read_model("<modelName>LG TV</modelName>"), None);
+        assert_eq!(read_model("<modelName>OLED"), None);
+    }
+
+    #[test]
+    fn descriptions_are_only_read_from_the_tv() {
+        let ip = Ipv4Addr::new(192, 0, 2, 7);
+        let at = |url: &str| location(&format!("HTTP/1.1 200 OK\r\nLocation: {url}\r\n"), ip);
+        assert_eq!(at("http://192.0.2.7:1754/"), Some((1754, "/".into())));
+        assert_eq!(at("http://192.0.2.70:1754/"), None);
+        assert_eq!(at("http://example.com:80/x"), None);
+        assert_eq!(at("http://192.0.2.7:1754/a b"), None);
     }
 }

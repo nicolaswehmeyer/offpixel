@@ -1,7 +1,9 @@
 //! Command line version of the installer, for those who prefer a terminal to the Mac app.
 
 use offpixel_install::wallpapers::Own;
-use offpixel_install::{data_dir, find, inspect, packages, Access, Event, Installer, Options, Tv};
+use offpixel_install::{
+    data_dir, find, inspect, packages, support, Access, Event, Installer, Options, Support, Tv,
+};
 use std::io::Write;
 use std::net::Ipv4Addr;
 use std::path::Path;
@@ -118,6 +120,7 @@ fn installer(package: &str) -> Installer<'static> {
             Event::Log(line) => println!("   {line}"),
             Event::Progress(p) => eprint!("\r   {p} %{}", if p == 100 { "\n" } else { "" }),
         },
+        refused: &|| false, // Ctrl-C does it here
     }
 }
 
@@ -129,6 +132,12 @@ fn install(ip: Ipv4Addr, package: &str) -> Result<(), String> {
             println!(
                 "  {} {} by {}, {}\n    {}\n    {}",
                 p.name, p.version, p.author, p.licence, p.purpose, p.home
+            );
+        }
+        if support(&tv.version) == Support::MaybeClosed {
+            println!(
+                "\nWith webOS {} it depends on the firmware: LG closed the gap in recent updates. You can try.",
+                tv.version
             );
         }
         print!("\nDownload and use it on your own TV? [y/N] ");

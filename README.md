@@ -65,12 +65,16 @@ The interface speaks English, German, French and Spanish.
 Offpixel needs full access to the TV, usually called root. LG does not offer that, so the installer uses a gap in LG's
 software to get it. On many TVs that gap is still open, on some it has been closed.
 
-| webOS | TVs from | State |
+| webOS | Can the TV be opened? | Offpixel on it |
 |---|---|---|
-| 6 | 2021 | Developed and tested on an OLED C1 |
-| 5, 7, 8, 9 | 2020, 2022 to 2024 | Should work, nobody has confirmed it yet |
-| 10 and newer | 2025 and later | LG closed the gap in updates from October 2026. Older firmware may still work |
-| 4 and older | up to 2019 | Not supported |
+| 6 | Yes | Developed and tested on an OLED C1 |
+| 5, 7 up to 7.5, 8, 9, 10 up to 10.3.1, 11 up to 11.1 | Yes, others have done it | Should work, nobody has confirmed it yet |
+| 7.6, 10.3.2, 11.2 and newer | Depends on the firmware. LG closed the gap in updates from autumn 2026 | Should work, nobody has confirmed it yet |
+| 4 and older | | Not supported |
+
+The number says little about the age of a TV: LG brings new versions to older models, so a C2 from 2022 can run webOS 11. The app
+shows the version before it downloads or changes anything. It only turns away webOS 4 and older. In every other case you can try, and
+if the TV refuses, nothing on it has changed.
 
 **One TV has been tested so far,** from the first step to removing everything again. If you try another model, please
 [write down how it went](../../issues/new/choose), also if it did not work. That helps more than anything else right now.

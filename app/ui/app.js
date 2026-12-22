@@ -17,7 +17,7 @@ const STEPS = {
 const SUPPORT = {
   Tested: "Tested with this generation",
   Expected: "Should work, not confirmed yet",
-  MaybeClosed: "Updates since October 2026 may block this",
+  MaybeClosed: "Depends on the firmware, worth a try",
   TooOld: "Too old, needs webOS 5 or newer",
 };
 
@@ -106,7 +106,7 @@ async function use(ip) {
     offer("Search again", search);
     return;
   }
-  log(`${tv.ip}: webOS ${tv.version}, ${tv.access}, ${tv.support}`);
+  log(`${tv.model ?? "LG TV"}, ${tv.ip}: webOS ${tv.version}, ${tv.access}, ${tv.support}`);
   facts();
   ready();
 }
@@ -162,12 +162,14 @@ $("choose").onclick = choose;
 
 // ---- patching --------------------------------------------------------------------------------------
 
+const DOUBT = " With this webOS version it depends on the firmware: LG closed the gap in recent updates. You can try. If the TV refuses, nothing on it has changed.";
+
 async function askConsent() {
   const stock = tv.access === "Stock";
   const packages = await invoke("needed_packages", { stock });
   $("consent-title").textContent = tv.installed ? `Offpixel ${version}` : "Before you start";
   $("consent-text").textContent = stock
-    ? "Offpixel needs full access to the TV (root). This Mac opens it through a known gap in LG's software, over your own network. LG's system files stay as they are, and nothing about you or your TV is sent anywhere."
+    ? "Offpixel needs full access to the TV (root). This Mac opens it through a known gap in LG's software, over your own network. LG's system files stay as they are, and nothing about you or your TV is sent anywhere." + (tv.support === "MaybeClosed" ? DOUBT : "")
     : tv.installed
       ? "The new version is copied over and starts right away. Your settings stay."
       : "Your TV is open already. Offpixel is copied over, then the TV restarts. LG's system files stay as they are.";
@@ -270,6 +272,8 @@ listen("progress", ({ payload: { kind, text } }) => {
   log(`== ${headline}`);
   $("headline").textContent = headline;
   $("message").textContent = "";
+  $("actions").replaceChildren();
+  if (text === "Restart") offer("The TV shows an error", () => invoke("tv_refused"));
   document.body.style.setProperty("--apart", `${216 - 108 * far}px`);
 });
 

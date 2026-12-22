@@ -39,19 +39,25 @@ pub enum Access {
 pub enum Support {
     /// Offpixel was developed on this generation.
     Tested,
-    /// Should work, nobody has confirmed it yet.
+    /// The TV can be opened; nobody has confirmed Offpixel on it yet.
     Expected,
-    /// LG closed the way in with updates from October 2026.
+    /// Some TVs with this version can be opened, others not any more: LG closed the gap in between, without a new
+    /// webOS version. Also for versions nobody has reported.
     MaybeClosed,
     /// Lacks what Offpixel builds on.
     TooOld,
 }
 
+/// From the reports to SlopBro and the data of CanI.RootMy.TV, December 2026. This only tells the user what to expect.
+/// It must not keep anybody from trying, because both are behind LG's updates and sometimes contradict each other.
 pub fn support(version: &str) -> Support {
-    match version.split('.').next().and_then(|v| v.parse().ok()) {
-        Some(6) => Support::Tested,
-        Some(5..=9) => Support::Expected,
-        Some(0..=4) => Support::TooOld,
+    let mut numbers = version.split('.').map(|n| n.parse().unwrap_or(0));
+    let mut next = || numbers.next().unwrap_or(0);
+    match (next(), next(), next()) {
+        (1..=4, ..) => Support::TooOld,
+        (6, ..) => Support::Tested,
+        (5 | 8 | 9, ..) | (7, 0..=5, _) => Support::Expected,
+        (10, 0..=2, _) | (10, 3, 0..=1) | (11, 0..=1, _) => Support::Expected,
         _ => Support::MaybeClosed,
     }
 }
@@ -62,7 +68,7 @@ pub struct Tv {
     /// webOS version.
     pub version: String,
     pub access: Access,
-    /// Only known once we can log in.
+    /// Not every TV tells.
     pub model: Option<String>,
     /// Version of Offpixel on it.
     pub installed: Option<String>,
@@ -104,6 +110,8 @@ pub struct Installer<'a> {
     /// `offpixel-tv.tar.gz`.
     pub payload: PathBuf,
     pub emit: &'a dyn Fn(Event),
+    /// True once the user has seen that the TV refused; ends the long wait for its restart.
+    pub refused: &'a dyn Fn() -> bool,
 }
 
 /// Where this computer keeps the key and the downloads.
@@ -122,7 +130,7 @@ pub fn inspect(ip: Ipv4Addr, dir: &Path) -> Result<Tv, String> {
         ip,
         version,
         access: Access::Stock,
-        model: None,
+        model: find::model(ip),
         installed: None,
     };
     if find::port_open(ip, 22, QUICK) {
@@ -135,7 +143,8 @@ pub fn inspect(ip: Ipv4Addr, dir: &Path) -> Result<Tv, String> {
             );
             tv.model = about
                 .ok()
-                .and_then(|r| offpixel_ssap::json_string_field(r.trim(), "modelName"));
+                .and_then(|r| offpixel_ssap::json_string_field(r.trim(), "modelName"))
+                .or(tv.model);
             let info = "cat /media/developer/apps/usr/palm/applications/org.webosbrew.offpixel/appinfo.json";
             tv.installed = ssh
                 .run(info)
@@ -261,10 +270,18 @@ impl Installer<'_> {
         (self.emit)(Event::Ask(
             "The TV now installs the Homebrew Channel. When it asks, choose \"Reboot now\".",
         ));
-        let open = wait_for(Duration::from_secs(600), || {
-            find::port_open(tv.ip, 23, QUICK) || find::port_open(tv.ip, 22, QUICK)
+        let mut open = false;
+        wait_for(Duration::from_secs(600), || {
+            open = find::port_open(tv.ip, 23, QUICK) || find::port_open(tv.ip, 22, QUICK);
+            open || (self.refused)()
         });
         (self.emit)(Event::Ask(""));
+        if !open && (self.refused)() {
+            return Err(
+                "The TV refused, so its firmware is probably patched. Nothing on it has changed."
+                    .into(),
+            );
+        }
         if !open {
             return Err("The TV did not come back opened. If it never showed the question, its firmware is \
                 probably patched. Nothing on it has changed."
@@ -413,6 +430,7 @@ mod tests {
                 Event::Log(line) => println!("   {line}"),
                 Event::Progress(_) => {}
             },
+            refused: &|| false,
         };
         let mut tv = inspect(ip, &installer.dir).unwrap();
         println!("{tv:?}");
@@ -426,11 +444,27 @@ mod tests {
 
     #[test]
     fn versions_and_what_to_expect() {
-        assert_eq!(support("6.5.3"), Support::Tested);
-        assert_eq!(support("8.2.0"), Support::Expected);
-        assert_eq!(support("11.2.0"), Support::MaybeClosed);
-        assert_eq!(support("4.9.7"), Support::TooOld);
-        assert_eq!(support("?"), Support::MaybeClosed);
+        let all = |versions: &[&str], expected| {
+            for v in versions {
+                assert_eq!(support(v), expected, "{v}");
+            }
+        };
+        all(&["6.0.0", "6.5.3"], Support::Tested);
+        all(&["5.6.2", "7.5.8", "8.5.0", "9.2.4"], Support::Expected);
+        all(&["10.3.1", "11.1.0"], Support::Expected);
+        all(&["7.6.0", "10.3.2", "11.2.0"], Support::MaybeClosed);
+        all(&["12.0.0", "?", ""], Support::MaybeClosed);
+        all(&["4.9.7", "3.4"], Support::TooOld);
+    }
+
+    /// Whatever we do not know has to stay possible.
+    #[test]
+    fn only_old_tvs_are_turned_away() {
+        for major in 5..40 {
+            for minor in 0..12 {
+                assert_ne!(support(&format!("{major}.{minor}.0")), Support::TooOld);
+            }
+        }
     }
 
     #[test]

@@ -14,6 +14,8 @@ use tauri::{AppHandle, Emitter, Manager};
 
 /// One TV, one job at a time.
 static BUSY: AtomicBool = AtomicBool::new(false);
+/// The user has seen the TV refuse.
+static REFUSED: AtomicBool = AtomicBool::new(false);
 
 #[derive(Serialize)]
 struct Found {
@@ -90,6 +92,12 @@ async fn look_at(ip: Ipv4Addr) -> Result<Tv, String> {
     .await
 }
 
+/// The TV shows an error instead of the question about restarting.
+#[tauri::command]
+fn tv_refused() {
+    REFUSED.store(true, Ordering::SeqCst);
+}
+
 /// The software by others that this TV and this Mac need; nothing for a TV that is rooted already.
 #[tauri::command]
 async fn needed_packages(stock: bool) -> Result<Vec<Package>, String> {
@@ -119,6 +127,7 @@ fn with_installer<T>(
     if BUSY.swap(true, Ordering::SeqCst) {
         return Err("Already at work.".into());
     }
+    REFUSED.store(false, Ordering::SeqCst);
     let emit = |event: Event| {
         let progress = match event {
             Event::Step(step) => Progress::Step(format!("{step:?}")),
@@ -137,6 +146,7 @@ fn with_installer<T>(
         dir: data_dir(),
         payload,
         emit: &emit,
+        refused: &|| REFUSED.load(Ordering::SeqCst),
     });
     BUSY.store(false, Ordering::SeqCst);
     done
@@ -330,6 +340,7 @@ fn main() {
             find_tvs,
             look_at,
             needed_packages,
+            tv_refused,
             patch,
             remove,
             startup_logo,
