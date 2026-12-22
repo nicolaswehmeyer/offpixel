@@ -128,6 +128,8 @@ struct App {
     front: bool,
     /// webOS has given us the foreground. Video loaded before that is suspended at once.
     focused: bool,
+    /// We have been in front since we were started.
+    arrived: bool,
     raise: bool,
     awake: bool,
     saver: bool,
@@ -294,6 +296,7 @@ impl App {
             clock: String::new(),
             front: true,
             focused: false,
+            arrived: false,
             raise: false,
             awake: true,
             saver: false,
@@ -622,9 +625,11 @@ impl App {
                     self.net.get("/inputs");
                 }
                 // Nothing or the stock home in front is a stopover on the way to us. Keep drawing then:
-                // webOS only brings a window forward once it has content.
+                // webOS only brings a window forward once it has content. For the same reason a program that was
+                // started while an app is in front has to draw until it has arrived, or it never would.
                 self.focused = front;
-                self.front = front || matches!(rest, "" | "com.webos.app.home");
+                self.arrived |= front;
+                self.front = !self.arrived || !away;
                 // Come forward ourselves; a launch would restart us.
                 self.raise |= rest == "com.webos.app.home";
                 self.regain();

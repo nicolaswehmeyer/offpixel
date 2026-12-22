@@ -867,7 +867,7 @@ impl Page {
             Page::Layout => vec![
                 local("tileSize", "medium", "Tile Size", &[("small", "Small"), ("medium", "Medium"), ("large", "Large")])
                     .hint("Seven, six or five apps in a row."),
-                local("tileNames", "focus", "App Names", &[("focus", "Selected App"), ("always", "All Apps"), ("off", "Off")]),
+                local("tileNames", "focus", "App Names", &[("focus", "When Selected"), ("always", "All Apps"), ("off", "Off")]),
                 pref("shelves", true, "Row Background").hint("The dark glass behind each row."),
             ],
             Page::Widgets => vec![

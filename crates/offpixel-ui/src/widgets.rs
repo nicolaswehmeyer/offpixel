@@ -130,9 +130,9 @@ pub fn draw(g: &Gfx, st: &State, now: Option<Tm>, alpha: f32) {
     if alpha <= 0.0 || date.is_none() && weather.is_none() {
         return;
     }
-    let (ink, soft) = (WHITE.a(0.95 * alpha), WHITE.a(0.68 * alpha));
+    let (ink, soft) = (WHITE.a(0.95 * alpha), WHITE.a(0.8 * alpha));
     // One soft shade behind all of it keeps the text readable on bright pictures.
-    g.glow(rect(-700.0, -560.0, 2100.0, 1300.0), BLACK.a(0.5 * alpha));
+    g.glow(rect(-900.0, -900.0, 3000.0, 2000.0), BLACK.a(0.72 * alpha));
     let mut y = TOP;
     if let Some(date) = date {
         g.text(Style::Title3, LEFT, y, Align::Left, &date, ink);
