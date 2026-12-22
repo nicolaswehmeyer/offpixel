@@ -276,7 +276,9 @@ fn watch_nothing(link: Link) {
         drop(state);
         empty = if nothing { empty + 1 } else { 0 };
         if empty >= 6 {
-            launch(OUR_APP);
+            // For example after AirPlay, which does not go back to the app before.
+            link.send("home");
+            bring_up(&link);
             empty = -10; // leave it time to appear
         }
     }
