@@ -1,25 +1,25 @@
 # The home screen
 
-How Oxolight takes the place of LG's home screen, and what did not work.
+How Offpixel takes the place of LG's home screen, and what did not work.
 
 ## In LG's place
 
 LG's home, `com.webos.app.home`, is a **native program**: `"type": "native"`, main
-`/usr/bin/com.webos.app.home`. The hook `tv/init.d/oxohome` covers that file with our daemon's binary
-(`oxo-launchd`) by a bind mount. Nothing on the system partition changes; without the hook the next boot
+`/usr/bin/com.webos.app.home`. The hook `tv/init.d/offpixel-home` covers that file with our daemon's binary
+(`offpixeld`) by a bind mount. Nothing on the system partition changes; without the hook the next boot
 has LG's home back.
 
 ## Who does what
 
 - **Power-on.** webOS starts what it always starts. The hooks run at about 40 s; the daemon sees an empty
-  screen, waits two seconds for anything else that wants it (an HDMI input, say) and launches Oxolight.
+  screen, waits two seconds for anything else that wants it (an HDMI input, say) and launches Offpixel.
 - **Home key.** webOS runs "its" home, which is now our binary. Called under that name it sends one datagram
-  to `/tmp/oxolight-home.sock` and exits. The daemon tells the UI, the UI raises its own window. If the UI is
-  gone, or not in front within 1.2 s, the daemon launches it. Inside Oxolight the key closes whatever is open.
+  to `/tmp/offpixel-home.sock` and exits. The daemon tells the UI, the UI raises its own window. If the UI is
+  gone, or not in front within 1.2 s, the daemon launches it. Inside Offpixel the key closes whatever is open.
 - **Preloading.** webOS also starts its home in the background every few seconds, to have it ready. Those calls carry
-  `"reason": "preload"` and are ignored; the hook also takes the home app off LG's preload list. Otherwise Oxolight would
+  `"reason": "preload"` and are ignored; the hook also takes the home app off LG's preload list. Otherwise Offpixel would
   come forward over the app somebody is using.
-- **Safety net.** Screen empty or on the stock home for 6 s while the TV is on: launch Oxolight.
+- **Safety net.** Screen empty or on the stock home for 6 s while the TV is on: launch Offpixel.
 - **Standby.** webOS closes the UI itself when it suspends; the daemon launches it again on wake-up.
 
 Measured on an OLED C1 with webOS 6.5.3: 46 s from power to the home screen after a cold start, about 2 s after
@@ -41,7 +41,7 @@ suspending instead.
 
 ## Dead ends
 
-- **Oxolight as the last input** (`/var/lib/eim/lastinput`), so that `bootd` starts it: `bootd` does so at
+- **Offpixel as the last input** (`/var/lib/eim/lastinput`), so that `bootd` starts it: `bootd` does so at
   13 s, before sideloaded apps can run. SAM then believes it is running and refuses every later launch; the
   screen stays black until `systemctl restart sam`. The entry has to stay `com.webos.app.home`.
 - **A web page as the home app.** Works, but costs a browser process and a restart of the app manager at boot.

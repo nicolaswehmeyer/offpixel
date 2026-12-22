@@ -1,5 +1,5 @@
 name: Something is wrong
-description: Oxolight runs, but not the way it should
+description: Offpixel runs, but not the way it should
 body:
   - type: input
     id: tv

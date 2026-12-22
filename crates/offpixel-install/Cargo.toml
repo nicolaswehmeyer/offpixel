@@ -1,0 +1,10 @@
+[package]
+name = "offpixel-install"
+description = "Finds an LG webOS TV on the network and installs Offpixel on it"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+offpixel-json = { path = "../offpixel-json" }
+offpixel-ssap = { path = "../offpixel-ssap" }

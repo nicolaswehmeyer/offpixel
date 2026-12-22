@@ -3,6 +3,6 @@
 <plist version="1.0">
 <dict>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Oxolight looks for your TV on the local network and sets it up from this Mac.</string>
+	<string>Offpixel looks for your TV on the local network and sets it up from this Mac.</string>
 </dict>
 </plist>

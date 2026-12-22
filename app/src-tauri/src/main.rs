@@ -1,9 +1,9 @@
-//! The Mac app: a window around `oxo-install`. Everything that touches the TV happens there.
+//! The Mac app: a window around `offpixel-install`. Everything that touches the TV happens there.
 
 mod update;
 
-use oxo_install::wallpapers::Own;
-use oxo_install::{data_dir, find, inspect, packages, support, Access, Event, Installer, Options};
+use offpixel_install::wallpapers::Own;
+use offpixel_install::{data_dir, find, inspect, packages, support, Access, Event, Installer, Options};
 use serde::Serialize;
 use std::net::Ipv4Addr;
 use std::path::PathBuf;
@@ -129,7 +129,7 @@ fn with_installer<T>(
     let payload = app
         .path()
         .resource_dir()
-        .map(|dir| dir.join("oxolight-tv.tar.gz"))
+        .map(|dir| dir.join("offpixel-tv.tar.gz"))
         .unwrap_or_else(|_| PathBuf::new());
     let done = work(&Installer {
         dir: data_dir(),
@@ -272,7 +272,7 @@ async fn add_wallpaper(
     .await
 }
 
-/// Bytes of a PNG, or nothing for the Oxolight logo.
+/// Bytes of a PNG, or nothing for the Offpixel logo.
 #[tauri::command]
 async fn startup_logo(app: AppHandle, ip: Ipv4Addr, png: Option<Vec<u8>>) -> Result<(), String> {
     beside(move || {

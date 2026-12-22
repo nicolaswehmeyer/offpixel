@@ -1,7 +1,7 @@
 [workspace]
 resolver = "2"
 exclude = ["app"]
-members = ["crates/oxo-json", "crates/oxo-install", "crates/oxo-ssap", "crates/oxo-tvd", "crates/oxo-gl", "crates/oxo-launchd"]
+members = ["crates/offpixel-json", "crates/offpixel-install", "crates/offpixel-ssap", "crates/offpixel-control", "crates/offpixel-ui", "crates/offpixeld"]
 
 [workspace.package]
 version = "0.4.0"

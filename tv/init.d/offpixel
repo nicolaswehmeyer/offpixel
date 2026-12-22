@@ -1,0 +1,9 @@
+#!/bin/sh
+# Starts the Offpixel daemon at boot (see crates/offpixeld). It brings up the home screen by itself.
+DAEMON=/var/lib/webosbrew/offpixel/offpixeld
+[ -x "$DAEMON" ] || exit 0
+pidof offpixeld >/dev/null && exit 0
+# When run over SSH, it must not go down with the session.
+trap '' HUP
+setsid "$DAEMON" >/dev/null 2>&1 </dev/null &
+exit 0

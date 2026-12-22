@@ -8,8 +8,8 @@ target/
 /build/cargo-home/
 /build/rustup-home/
 # Pictures and fonts that belong to others; for one's own TV only
-/crates/oxo-gl/assets/tiles/
-/crates/oxo-gl/assets/fonts/local/
+/crates/offpixel-ui/assets/tiles/
+/crates/offpixel-ui/assets/fonts/local/
 /wallpapers/
 /app/src-tauri/target/
 /app/src-tauri/gen/

@@ -1,7 +1,7 @@
-# Oxolight brand
+# Offpixel brand
 
-Two lights cross, and where they cross it is dark. The mark reads o, x, o and shows what an OLED does: black is a
-pixel that is off.
+Two lights cross, and where they cross it is dark. That is what an OLED does: black is a pixel
+that is off.
 
 - Grid: 96 x 96. Two circles of radius 28, their centres 28 apart on a rising diagonal through (48, 48).
 - Clear space: 16 grid units on every side. Smallest size: 16 px, always with the complete viewBox.

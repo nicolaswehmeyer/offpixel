@@ -1,0 +1,15 @@
+[package]
+name = "offpixeld"
+description = "The root daemon behind the home screen: launching, video, Home key, control service"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "offpixeld"
+path = "src/main.rs"
+
+[dependencies]
+offpixel-json = { path = "../offpixel-json" }
+offpixel-control = { path = "../offpixel-control" }
+minisign-verify = "0.2"

@@ -7,7 +7,7 @@ Findings from an OLED C1 with webOS 6.5.3. All values were read back from the TV
   plane to our window. The GL surface needs an alpha channel (`SDL_GL_ALPHA_SIZE 8`); cleared to
   transparent, the video shows through.
 - Playback is `luna://com.webos.media/load` with `appId` and that `windowId`. The jailed app may not call it,
-  so `oxo-launchd` does and relays `ready`, `time`, `end` and `error` over `/tmp/oxolight.sock`.
+  so `offpixeld` does and relays `ready`, `time`, `end` and `error` over `/tmp/offpixel.sock`.
 - After `load` the first frame already stands on the plane; `play` starts from it. Load to motion: ~0.6 s.
 - There is one 4K plane. The dissolve is therefore a still of the next clip's first frame faded in over the
   running clip, with the clip loading underneath (see `wall.rs`).

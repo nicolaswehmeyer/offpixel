@@ -17,6 +17,6 @@ webOS version, and what happened. There is a form for it under Issues.
 
 - `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test` have to pass.
 - `git config core.hooksPath .githooks` runs a check for personal data before each commit.
-- Text on the TV is written in English in the code. `crates/oxo-gl/src/lang.rs` holds the translations; a test tells you
+- Text on the TV is written in English in the code. `crates/offpixel-ui/src/lang.rs` holds the translations; a test tells you
   what is missing. New languages are welcome.
 - Try changes on a TV with `tv/deploy.sh`. If you cannot, say so in the pull request.

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds oxo-gl for the TV's app ABI: 32-bit ARM, soft float, glibc 2.28. Runs inside debian:buster-slim,
+# Builds offpixel-ui for the TV's app ABI: 32-bit ARM, soft float, glibc 2.28. Runs inside debian:buster-slim,
 # whose glibc matches; build/package.sh calls it.
 #
 # The app links against the SDL2 libraries that are part of webOS. They are LG's build and not ours to pass
@@ -22,8 +22,8 @@ cd /work
 
 stubs=target/stubs; mkdir -p $stubs
 stub() { # library, symbol prefix
-    sed -n "s/^ *pub fn \($2_[A-Za-z0-9_]*\)(.*/void \1(void) {}/p" crates/oxo-gl/src/sdl.rs > $stubs/$1.c
+    sed -n "s/^ *pub fn \($2_[A-Za-z0-9_]*\)(.*/void \1(void) {}/p" crates/offpixel-ui/src/sdl.rs > $stubs/$1.c
     arm-linux-gnueabi-gcc -shared -fPIC -nostdlib -Wl,-soname,lib$1-2.0.so.0 -o $stubs/lib$1.so $stubs/$1.c
 }
 stub SDL2 SDL; stub SDL2_image IMG; stub SDL2_ttf TTF
-cargo build -q --release -p oxo-gl --target $TARGET
+cargo build -q --release -p offpixel-ui --target $TARGET

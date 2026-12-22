@@ -35,8 +35,8 @@ divided among the processes that use them, so the numbers can be added up.
 | Process | Memory |
 |---|---|
 | LG's home screen, `com.webos.app.home` | 123.8 MB |
-| Oxolight's home screen, `oxo-gl`, with video background | 11.9 MB |
-| Oxolight's daemon and control service together | 0.7 MB |
+| Offpixel's home screen, `offpixel-ui`, with video background | 11.9 MB |
+| Offpixel's daemon and control service together | 0.7 MB |
 
-LG's home screen stays in memory while other apps run, and so does Oxolight. Processor time is the average over 30 seconds from
+LG's home screen stays in memory while other apps run, and so does Offpixel. Processor time is the average over 30 seconds from
 `/proc/<pid>/stat`. LG's home screen needs next to none either when nobody touches it.

@@ -19,8 +19,8 @@ makes empty libraries with the same names.
 
 ```sh
 cargo test                  # runs on the computer, needs no TV
-build/package.sh            # dist/oxolight-tv.tar.gz, everything for the TV
-build/app.sh                # dist/Oxolight.dmg, contains the package above
+build/package.sh            # dist/offpixel-tv.tar.gz, everything for the TV
+build/app.sh                # dist/Offpixel.dmg, contains the package above
 ```
 
 `build/app.sh` signs for this computer only. To pass the app on, set `SIGN_AS` and `NOTARY_PROFILE`; the script explains them.
@@ -31,22 +31,22 @@ build/app.sh                # dist/Oxolight.dmg, contains the package above
 tools/set-version.sh 0.3.0
 RELEASE_KEY=... build/package.sh
 SIGN_AS="Developer ID Application: ..." NOTARY_PROFILE=... build/app.sh
-gh release create v0.3.0 dist/Oxolight.dmg dist/oxolight-tv.tar.gz dist/oxolight-tv.tar.gz.minisig
+gh release create v0.3.0 dist/Offpixel.dmg dist/offpixel-tv.tar.gz dist/offpixel-tv.tar.gz.minisig
 ```
 
-A TV fetches `oxolight-tv.tar.gz` and its `.minisig` when somebody presses **Check for Updates**. It accepts them only if
-they were signed with the key whose public half is in `crates/oxo-launchd/src/update.rs`, for exactly the version of the
+A TV fetches `offpixel-tv.tar.gz` and its `.minisig` when somebody presses **Check for Updates**. It accepts them only if
+they were signed with the key whose public half is in `crates/offpixeld/src/update.rs`, for exactly the version of the
 release. Without that key you can still build and install everything; to let your own TVs update from your own releases,
 make a pair with `rsign generate` and change the key and the address there.
 
-Installed apps look for `Oxolight.dmg` in the latest release, so the name has to stay. They accept only an app with the same
+Installed apps look for `Offpixel.dmg` in the latest release, so the name has to stay. They accept only an app with the same
 identifier and developer team, see `app/src-tauri/src/update.rs`. To try an update before publishing it, build the older
-app with `OXO_RELEASES=http://127.0.0.1:8000`, and serve `/latest` as a redirect to `/tag/v0.3.0`, and
-`/download/v0.3.0/Oxolight.dmg`. The same variable works for `build/package.sh` and the update on the TV.
+app with `OFFPIXEL_RELEASES=http://127.0.0.1:8000`, and serve `/latest` as a redirect to `/tag/v0.3.0`, and
+`/download/v0.3.0/Offpixel.dmg`. The same variable works for `build/package.sh` and the update on the TV.
 
 The video wallpapers are a release of their own, `wallpapers-1`, because they rarely change. It must never be the latest
 release (`gh release create --latest=false`), or nobody finds updates any more. `build/wallpapers.py` makes them; the
-checksum is in `crates/oxo-install/src/packages.rs`.
+checksum is in `crates/offpixel-install/src/packages.rs`.
 
 ## Working on a TV that is rooted already
 
@@ -59,10 +59,10 @@ This builds, copies and swaps the running installation in a few seconds.
 ## Without the Mac app
 
 ```sh
-cargo run --release -p oxo-install -- find
-cargo run --release -p oxo-install -- status <ip>
-cargo run --release -p oxo-install -- install <ip> dist/oxolight-tv.tar.gz
-cargo run --release -p oxo-install -- uninstall <ip>
+cargo run --release -p offpixel-install -- find
+cargo run --release -p offpixel-install -- status <ip>
+cargo run --release -p offpixel-install -- install <ip> dist/offpixel-tv.tar.gz
+cargo run --release -p offpixel-install -- uninstall <ip>
 ```
 
 It does the same as the app and asks before it downloads anything. So far it runs on macOS only.
@@ -73,8 +73,8 @@ It does the same as the app and asks before it downloads anything. So far it run
 turns the icon paths in `icons.json` into another. It needs `fonttools` and `uharfbuzz`.
 
 ```sh
-python3 build/fonts/build.py build/fonts/hanken-grotesk.ttf crates/oxo-gl/assets/fonts/open
-python3 build/fonts/build.py build/fonts/icons.json crates/oxo-gl/assets/fonts
+python3 build/fonts/build.py build/fonts/hanken-grotesk.ttf crates/offpixel-ui/assets/fonts/open
+python3 build/fonts/build.py build/fonts/icons.json crates/offpixel-ui/assets/fonts
 ```
 
 The icons are [Material Icons](https://github.com/google/material-design-icons) by Google, Apache-2.0.

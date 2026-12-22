@@ -23,5 +23,5 @@ jobs:
       - run: build/package.sh
       - uses: actions/upload-artifact@v5
         with:
-          name: oxolight-tv
-          path: dist/oxolight-tv.tar.gz
+          name: offpixel-tv
+          path: dist/offpixel-tv.tar.gz

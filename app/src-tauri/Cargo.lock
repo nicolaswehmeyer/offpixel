@@ -1973,6 +1973,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "offpixel-app"
+version = "0.4.0"
+dependencies = [
+ "offpixel-install",
+ "serde",
+ "tauri",
+ "tauri-build",
+]
+
+[[package]]
+name = "offpixel-install"
+version = "0.4.0"
+dependencies = [
+ "offpixel-json",
+ "offpixel-ssap",
+]
+
+[[package]]
+name = "offpixel-json"
+version = "0.4.0"
+
+[[package]]
+name = "offpixel-ssap"
+version = "0.4.0"
+dependencies = [
+ "native-tls",
+ "offpixel-json",
+]
+
+[[package]]
 name = "once_cell"
 version = "1.21.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2026,36 +2056,6 @@ name = "option-ext"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "04744f49eae99ab78e0d5c0b603ab218f515ea8cfe5a456d7629ad883a3b6e7d"
-
-[[package]]
-name = "oxo-install"
-version = "0.4.0"
-dependencies = [
- "oxo-json",
- "oxo-ssap",
-]
-
-[[package]]
-name = "oxo-json"
-version = "0.4.0"
-
-[[package]]
-name = "oxo-ssap"
-version = "0.4.0"
-dependencies = [
- "native-tls",
- "oxo-json",
-]
-
-[[package]]
-name = "oxolight-app"
-version = "0.4.0"
-dependencies = [
- "oxo-install",
- "serde",
- "tauri",
- "tauri-build",
-]
 
 [[package]]
 name = "pango"

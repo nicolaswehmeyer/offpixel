@@ -1,9 +1,0 @@
-#!/bin/sh
-# Starts the Oxolight daemon at boot (see crates/oxo-launchd). It brings up the home screen by itself.
-DAEMON=/var/lib/webosbrew/oxolight/oxo-launchd
-[ -x "$DAEMON" ] || exit 0
-pidof oxo-launchd >/dev/null && exit 0
-# When run over SSH, it must not go down with the session.
-trap '' HUP
-setsid "$DAEMON" >/dev/null 2>&1 </dev/null &
-exit 0

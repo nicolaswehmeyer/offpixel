@@ -10,8 +10,8 @@ const STEPS = {
   Open: [0.25, "Opening the TV"],
   Restart: [0.45, "Waiting for the TV to restart"],
   Secure: [0.6, "Securing access"],
-  Copy: [0.75, "Copying Oxolight"],
-  Start: [0.9, "Starting Oxolight"],
+  Copy: [0.75, "Copying Offpixel"],
+  Start: [0.9, "Starting Offpixel"],
 };
 
 const SUPPORT = {
@@ -62,7 +62,7 @@ function facts() {
   $("fact-system").textContent = tv ? `webOS ${tv.version}` : "\u00a0";
   $("fact-support").textContent = tv ? SUPPORT[tv.support] : "";
   $("fact-access").textContent = access || "\u00a0";
-  $("fact-access-note").textContent = tv?.installed ? `Oxolight ${tv.installed} is installed` : note;
+  $("fact-access-note").textContent = tv?.installed ? `Offpixel ${tv.installed} is installed` : note;
 }
 
 function log(line) {
@@ -81,11 +81,11 @@ async function search() {
   for (let round = 0; round < SEARCH_ROUNDS; round++) {
     found = await invoke("find_tvs").catch((e) => (log(e), []));
     if (found.length > 0) break;
-    if (round === 0) $("message").textContent = "If macOS asks, allow Oxolight to use the local network. The TV has to be on.";
+    if (round === 0) $("message").textContent = "If macOS asks, allow Offpixel to use the local network. The TV has to be on.";
   }
   for (const t of found) log(`found ${t.ip}, webOS ${t.version}`);
   if (found.length === 0) {
-    show("none", "No LG TV found", "Is it on, and in the same network? In System Settings, Privacy & Security, Local Network, Oxolight has to be allowed.");
+    show("none", "No LG TV found", "Is it on, and in the same network? In System Settings, Privacy & Security, Local Network, Offpixel has to be allowed.");
     offer("Search again", search);
   } else if (found.length === 1) {
     await use(found[0].ip);
@@ -113,7 +113,7 @@ async function use(ip) {
 
 function ready() {
   if (tv.support === "TooOld") {
-    show("none", "This TV is too old", `It runs webOS ${tv.version}. Oxolight needs webOS 5 or newer.`);
+    show("none", "This TV is too old", `It runs webOS ${tv.version}. Offpixel needs webOS 5 or newer.`);
   } else if (tv.access === "Locked") {
     show("none", "This TV does not let this Mac in", "It is rooted already. Open the Homebrew Channel on the TV, switch telnet on in its settings, restart the TV and search again.");
     offer("Search again", search);
@@ -121,7 +121,7 @@ function ready() {
     show("ready", `Version ${version} is ready for your TV`, `It has ${tv.installed}. Takes a few seconds, the TV stays on.`, "Update");
     offer("Remove from TV", remove);
   } else if (tv.installed) {
-    show("done", "Your TV is up to date", `Oxolight ${tv.installed} is on it.`);
+    show("done", "Your TV is up to date", `Offpixel ${tv.installed} is on it.`);
     offer("Wallpapers", openWallpapers);
     offer("Startup logo", () => $("logo-file").click());
     offer("Install again", askConsent);
@@ -165,12 +165,12 @@ $("choose").onclick = choose;
 async function askConsent() {
   const stock = tv.access === "Stock";
   const packages = await invoke("needed_packages", { stock });
-  $("consent-title").textContent = tv.installed ? `Oxolight ${version}` : "Before you start";
+  $("consent-title").textContent = tv.installed ? `Offpixel ${version}` : "Before you start";
   $("consent-text").textContent = stock
-    ? "Oxolight needs full access to the TV (root). This Mac opens it through a known gap in LG's software, over your own network. LG's system files stay as they are, and nothing about you or your TV is sent anywhere."
+    ? "Offpixel needs full access to the TV (root). This Mac opens it through a known gap in LG's software, over your own network. LG's system files stay as they are, and nothing about you or your TV is sent anywhere."
     : tv.installed
       ? "The new version is copied over and starts right away. Your settings stay."
-      : "Your TV is open already. Oxolight is copied over, then the TV restarts. LG's system files stay as they are.";
+      : "Your TV is open already. Offpixel is copied over, then the TV restarts. LG's system files stay as they are.";
   $("agree-row").hidden = !stock;
   $("pack-row").hidden = Boolean(tv.installed);
   $("pack").checked = !tv.installed;
@@ -229,11 +229,11 @@ async function work(command, args) {
   try {
     await invoke(command, args);
     if ($("pack").checked && !$("pack-row").hidden) {
-      show("working", "Adding wallpapers", "Oxolight is running already. You can use the TV.");
+      show("working", "Adding wallpapers", "Offpixel is running already. You can use the TV.");
       document.body.style.setProperty("--apart", "116px");
       await invoke("add_wallpaper_pack", { ip: tv.ip }).catch((e) => log(`wallpapers: ${e}`));
     }
-    show("done", "Your TV runs Oxolight", "Press Home on the remote whenever you want to get back to it.");
+    show("done", "Your TV runs Offpixel", "Press Home on the remote whenever you want to get back to it.");
     tv = await invoke("look_at", { ip: tv.ip }).catch(() => tv);
     facts();
   } catch (e) {
@@ -245,10 +245,10 @@ async function work(command, args) {
 }
 
 async function remove() {
-  show("working", "Removing Oxolight", "The TV restarts afterwards.");
+  show("working", "Removing Offpixel", "The TV restarts afterwards.");
   try {
     await invoke("remove", { ip: tv.ip });
-    show("none", "Oxolight is removed", "The TV restarts with LG's software. The Home key opens LG's home screen.");
+    show("none", "Offpixel is removed", "The TV restarts with LG's software. The Home key opens LG's home screen.");
     offer("Search again", search);
   } catch (e) {
     show("failed", "That did not work", String(e));
@@ -393,14 +393,14 @@ async function lookForUpdate() {
   $("update").textContent = `Get version ${newer}`;
   $("update").hidden = false;
   $("update").onclick = async () => {
-    show("working", `Getting version ${newer}`, "Oxolight starts again by itself. Then it can update your TV.");
+    show("working", `Getting version ${newer}`, "Offpixel starts again by itself. Then it can update your TV.");
     $("update").hidden = true;
     try {
       await invoke("update_app", { version: newer });
     } catch (e) {
       show("failed", "The update did not work", String(e));
       $("update").hidden = false;
-      offer("Download it yourself", () => invoke("open_page", { url: "https://github.com/nicolaswehmeyer/oxolight/releases/latest" }));
+      offer("Download it yourself", () => invoke("open_page", { url: "https://github.com/nicolaswehmeyer/offpixel/releases/latest" }));
       offer("Continue without", () => (tv ? use(tv.ip) : search()));
     }
   };

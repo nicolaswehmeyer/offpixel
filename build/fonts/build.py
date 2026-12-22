@@ -110,7 +110,7 @@ def icons(path, out):
     fb.setupGlyphOrder(names); fb.setupCharacterMap(cmap); fb.setupGlyf(glyphs)
     fb.setupHorizontalMetrics({n: (2400, getattr(glyphs[n], "xMin", 0) or 0) for n in names})
     fb.setupHorizontalHeader(ascent=2400, descent=0)
-    fb.setupNameTable({"familyName": "Oxolight Icons", "styleName": "Regular"})
+    fb.setupNameTable({"familyName": "Offpixel Icons", "styleName": "Regular"})
     fb.setupOS2(sTypoAscender=2400, usWinAscent=2400, usWinDescent=0); fb.setupPost()
     fb.save(os.path.join(out, "icons.ttf"))
 

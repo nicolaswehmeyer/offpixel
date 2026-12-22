@@ -130,6 +130,49 @@ dependencies = [
 ]
 
 [[package]]
+name = "offpixel-control"
+version = "0.4.0"
+dependencies = [
+ "offpixel-json",
+]
+
+[[package]]
+name = "offpixel-install"
+version = "0.4.0"
+dependencies = [
+ "offpixel-json",
+ "offpixel-ssap",
+]
+
+[[package]]
+name = "offpixel-json"
+version = "0.4.0"
+
+[[package]]
+name = "offpixel-ssap"
+version = "0.4.0"
+dependencies = [
+ "native-tls",
+ "offpixel-json",
+]
+
+[[package]]
+name = "offpixel-ui"
+version = "0.4.0"
+dependencies = [
+ "offpixel-json",
+]
+
+[[package]]
+name = "offpixeld"
+version = "0.4.0"
+dependencies = [
+ "minisign-verify",
+ "offpixel-control",
+ "offpixel-json",
+]
+
+[[package]]
 name = "once_cell"
 version = "1.21.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -176,49 +219,6 @@ dependencies = [
  "libc",
  "pkg-config",
  "vcpkg",
-]
-
-[[package]]
-name = "oxo-gl"
-version = "0.4.0"
-dependencies = [
- "oxo-json",
-]
-
-[[package]]
-name = "oxo-install"
-version = "0.4.0"
-dependencies = [
- "oxo-json",
- "oxo-ssap",
-]
-
-[[package]]
-name = "oxo-json"
-version = "0.4.0"
-
-[[package]]
-name = "oxo-launchd"
-version = "0.4.0"
-dependencies = [
- "minisign-verify",
- "oxo-json",
- "oxo-tvd",
-]
-
-[[package]]
-name = "oxo-ssap"
-version = "0.4.0"
-dependencies = [
- "native-tls",
- "oxo-json",
-]
-
-[[package]]
-name = "oxo-tvd"
-version = "0.4.0"
-dependencies = [
- "oxo-json",
 ]
 
 [[package]]

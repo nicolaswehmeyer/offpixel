@@ -1,0 +1,13 @@
+[package]
+name = "offpixel-control"
+description = "Offpixel's control service on the TV: settings, schedule, apps and inputs over loopback HTTP"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+offpixel-json = { path = "../offpixel-json" }
+
+[[bin]]
+name = "offpixel-control"
+path = "src/main.rs"

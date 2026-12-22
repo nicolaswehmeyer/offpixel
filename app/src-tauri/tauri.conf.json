@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Oxolight",
+  "productName": "Offpixel",
   "version": "0.4.0",
-  "identifier": "io.github.nicolaswehmeyer.oxolight",
+  "identifier": "io.github.nicolaswehmeyer.offpixel",
   "build": {
     "frontendDist": "../ui"
   },
@@ -10,7 +10,7 @@
     "withGlobalTauri": true,
     "windows": [
       {
-        "title": "Oxolight",
+        "title": "Offpixel",
         "width": 880,
         "height": 640,
         "resizable": false,
@@ -31,7 +31,7 @@
     "category": "Utility",
     "copyright": "Licensed under Apache-2.0",
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns"],
-    "resources": { "../../dist/oxolight-tv.tar.gz": "oxolight-tv.tar.gz" },
+    "resources": { "../../dist/offpixel-tv.tar.gz": "offpixel-tv.tar.gz" },
     "macOS": {
       "minimumSystemVersion": "12.0",
       "hardenedRuntime": true

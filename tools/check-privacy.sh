@@ -15,7 +15,7 @@ if [ -s "$deny" ]; then
   report "Denylisted term in files" "$(git grep --cached -nIiF -f "$deny")"
   report "Denylisted term in commits" "$(git log --branches --tags --format='%h %an %ae %cn %ce %s %b' | grep -iFf "$deny")"
   report "Denylisted term in the next commit's author" "$(git var GIT_AUTHOR_IDENT | grep -iFf "$deny")"
-  for f in target/*/release/oxo-*; do
+  for f in target/*/release/offpixel*; do
     case "$f" in *.d) continue ;; esac
     [ -f "$f" ] && report "Denylisted term in $f" "$(strings "$f" | grep -iFf "$deny" | head -5)"
   done

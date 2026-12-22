@@ -1,0 +1,10 @@
+[package]
+name = "offpixel-ssap"
+description = "Dependency-free SSAP (LG webOS second-screen) client: WebSocket transport, pairing and requests"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+offpixel-json = { path = "../offpixel-json" }
+native-tls = "0.2"

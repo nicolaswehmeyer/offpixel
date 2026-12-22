@@ -1,0 +1,989 @@
+//! The home screen: two shelves of app tiles, the clock pill, the panel that drops out of it, and the
+//! context menu of a tile. Measures follow the HIG's six-column tvOS grid (260 pt columns, 40 pt
+//! gutters, 80/60 pt safe area).
+
+use crate::gfx::{self, rect, rgb, Align, Gfx, Icon, Spring, Style, Tex, BLACK, H, W, WHITE};
+use crate::lang::tr;
+use crate::menu::{highlight, switch};
+use crate::net::Net;
+use crate::pages::State;
+use crate::sdl::Rect;
+use crate::{json, Key, Request};
+use offpixel_json::Value;
+use std::collections::HashMap;
+use std::time::{Duration, Instant};
+
+const COLS: usize = 6;
+pub const TILE_W: f32 = 260.0;
+pub const TILE_H: f32 = 146.0;
+pub const TILE_R: f32 = 22.0;
+/// How much a focused tile grows.
+pub const LIFT: f32 = 0.10;
+const LEFT: f32 = 80.0;
+const GUTTER: f32 = 40.0;
+const SHELF_Y: f32 = 574.0;
+const SHELF_PITCH: f32 = 244.0;
+
+/// Whatever a tile opens: an app of the TV or a camera.
+#[derive(Clone, Debug, PartialEq)]
+pub struct App {
+    pub id: String,
+    pub name: String,
+    /// Path of the icon the app brought along.
+    pub icon: String,
+    /// Colour of the tile, and of the glow behind the tiles while no video runs.
+    pub tint: u32,
+}
+
+/// Prefix of the ids of camera tiles.
+pub const CAMERA: &str = "camera:";
+
+/// What most people look for first, wherever they live. Everything else follows by name.
+const FIRST: [&str; 8] = [
+    "netflix",
+    "youtube.leanback.v4",
+    "com.disney.disneyplus-prod",
+    "amazon",
+    "com.apple.appletv",
+    "com.wbd.stream",
+    "spotify-beehive",
+    "cdp-30",
+];
+
+/// The tiles this TV has: its apps, then the user's cameras.
+pub fn apps(apps: &Value, cameras: &Value) -> Vec<App> {
+    let list = |v: &Value| match v {
+        Value::Arr(a) => a.clone(),
+        _ => Vec::new(),
+    };
+    let text = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").to_owned();
+    let mut out: Vec<App> = list(apps)
+        .iter()
+        .map(|a| App {
+            id: text(a, "id"),
+            name: text(a, "title"),
+            icon: text(a, "icon"),
+            tint: u32::from_str_radix(text(a, "color").trim_start_matches('#'), 16)
+                .unwrap_or(0x2c2c30),
+        })
+        .filter(|a| !a.id.is_empty() && a.id != crate::APP_ID)
+        .collect();
+    let rank = |a: &App| match FIRST.iter().position(|f| *f == a.id) {
+        Some(i) => i,
+        None => FIRST.len() + usize::from(a.id.starts_with("com.webos.")), // what belongs to the TV goes last
+    };
+    out.sort_by_cached_key(|a| (rank(a), a.name.to_lowercase()));
+    out.extend(list(cameras).iter().map(|c| App {
+        id: format!("{CAMERA}{}", text(c, "id")),
+        name: text(c, "name"),
+        icon: String::new(),
+        tint: 0x3a4a5e,
+    }));
+    out
+}
+
+struct Tile {
+    app: App,
+    focus: Spring,
+    x: Spring,
+    y: Spring,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Zone {
+    Tiles,
+    Pill,
+    Panel,
+    Context,
+    Moving,
+}
+
+#[derive(Clone, PartialEq)]
+enum Entry {
+    Input(String, String),
+    LiveTv,
+    Line,
+    Brightness,
+    Night,
+    ScreenOff,
+    Settings,
+}
+
+pub struct Home {
+    net: Net,
+    tiles: Vec<Tile>,
+    at: usize,
+    zone: Zone,
+    pill: Spring,
+    panel: Spring,
+    entries: Vec<Entry>,
+    entry: usize,
+    entry_focus: Vec<f32>,
+    night_knob: f32,
+    pressed: (i32, f32),
+    send_light: Option<Instant>,
+    context: Spring,
+    context_at: usize,
+    before_move: Vec<String>,
+    /// How far the shelves have moved up to show a row further down.
+    scroll: Spring,
+    hits: Vec<(Rect, usize)>,
+    pill_rect: Rect,
+    /// How far the focused tile gives way under the pressed key.
+    press: Spring,
+    /// App whose tile is on its way to the middle of the screen and must not show up twice.
+    pub away: Option<String>,
+    /// The camera has been told that it may be opened next.
+    camera_ready: bool,
+    /// The user has chosen a tile; until then the first one has the focus.
+    chosen: bool,
+}
+
+/// The id of a camera, if that is what a tile stands for.
+fn camera(id: &str) -> Option<&str> {
+    id.strip_prefix(CAMERA)
+}
+
+fn slot(i: usize) -> (f32, f32) {
+    let (col, row) = (i % COLS, i / COLS);
+    (
+        LEFT + col as f32 * (TILE_W + GUTTER),
+        SHELF_Y + row as f32 * SHELF_PITCH,
+    )
+}
+
+impl Home {
+    pub fn new(net: Net) -> Self {
+        Home {
+            net,
+            tiles: Vec::new(),
+            at: 0,
+            zone: Zone::Tiles,
+            pill: Spring::default(),
+            panel: Spring::default(),
+            entries: Vec::new(),
+            entry: 0,
+            entry_focus: Vec::new(),
+            night_knob: 0.0,
+            pressed: (0, 0.0),
+            send_light: None,
+            context: Spring::default(),
+            context_at: 0,
+            before_move: Vec::new(),
+            scroll: Spring::default(),
+            hits: Vec::new(),
+            pill_rect: rect(0.0, 0.0, 0.0, 0.0),
+            press: Spring::default(),
+            away: None,
+            camera_ready: false,
+            chosen: false,
+        }
+    }
+
+    /// Show these apps in the user's order. Tiles that stay keep their place and glide to the new one.
+    pub fn arrange(&mut self, apps: &[App], order: &[String], hidden: &[String]) {
+        if self.zone == Zone::Moving {
+            return;
+        }
+        let focused = self.app().filter(|_| self.chosen).map(|a| a.id.clone());
+        let mut before = std::mem::take(&mut self.tiles);
+        let rank = |a: &App| {
+            order
+                .iter()
+                .position(|id| *id == a.id)
+                .unwrap_or(usize::MAX)
+        };
+        let mut shown: Vec<&App> = apps.iter().filter(|a| !hidden.contains(&a.id)).collect();
+        shown.sort_by_key(|a| rank(a));
+        for (i, app) in shown.into_iter().enumerate() {
+            let tile = match before.iter().position(|t| t.app.id == app.id) {
+                Some(old) => Tile {
+                    app: app.clone(),
+                    ..before.swap_remove(old)
+                },
+                None => {
+                    let (x, y) = slot(i);
+                    Tile {
+                        app: app.clone(),
+                        focus: Spring::default(),
+                        x: Spring::at(x),
+                        y: Spring::at(y),
+                    }
+                }
+            };
+            self.tiles.push(tile);
+        }
+        let last = self.tiles.len().saturating_sub(1);
+        self.at = focused
+            .and_then(|id| self.tiles.iter().position(|t| t.app.id == id))
+            .unwrap_or(if self.chosen { self.at.min(last) } else { 0 });
+        self.settle();
+    }
+
+    fn order(&self) -> Vec<String> {
+        self.tiles.iter().map(|t| t.app.id.clone()).collect()
+    }
+
+    fn settle(&mut self) {
+        for (i, t) in self.tiles.iter_mut().enumerate() {
+            (t.x.to, t.y.to) = slot(i);
+        }
+    }
+
+    /// Back to the plain home screen, e.g. on the Home key.
+    pub fn reset(&mut self) {
+        if self.zone == Zone::Moving {
+            self.finish_move(false);
+        }
+        self.zone = Zone::Tiles;
+        self.panel.to = 0.0;
+        self.context.to = 0.0;
+    }
+
+    pub fn focus_pill(&mut self) {
+        self.zone = Zone::Pill;
+    }
+
+    fn app(&self) -> Option<&App> {
+        self.tiles.get(self.at).map(|t| &t.app)
+    }
+
+    /// OK is down (or up again): answer at once, long before it acts on release.
+    pub fn set_pressed(&mut self, down: bool) {
+        self.press.to = f32::from(down && self.zone == Zone::Tiles);
+    }
+
+    /// Where the tile of an app is right now, for it to take off from.
+    pub fn tile_rect(&self, id: &str) -> Option<Rect> {
+        self.tiles
+            .iter()
+            .find(|t| t.app.id == id)
+            .map(|t| self.tile_pose(t))
+    }
+
+    fn tile_pose(&self, t: &Tile) -> Rect {
+        let f = t.focus.x;
+        let grow = (LIFT - 0.05 * self.press.x) * f / 2.0;
+        rect(
+            t.x.x - TILE_W * grow,
+            t.y.x - self.scroll.x - TILE_H * grow - 2.0 * f,
+            TILE_W * (1.0 + 2.0 * grow),
+            TILE_H * (1.0 + 2.0 * grow),
+        )
+    }
+
+    pub fn wants_hold(&self) -> bool {
+        self.zone == Zone::Tiles
+    }
+
+    pub fn hold(&mut self) -> Option<Request> {
+        self.app()?;
+        self.zone = Zone::Context;
+        self.context.to = 1.0;
+        self.context_at = 0;
+        self.net.get("/apps");
+        None
+    }
+
+    fn context_labels(&self, st: &State) -> Vec<&'static str> {
+        let id = self.app().map_or("", |a| a.id.as_str());
+        let running = match st.replies.get("/apps").and_then(|r| r.get("running")) {
+            Some(Value::Arr(a)) => a
+                .iter()
+                .any(|a| a.get("id").and_then(Value::as_str) == Some(id)),
+            _ => false,
+        };
+        let mut labels = vec!["Open", "Move"];
+        if running {
+            labels.insert(1, "Close");
+        }
+        if camera(id).is_none() {
+            labels.push("Remove from Home Screen");
+        }
+        labels
+    }
+
+    pub fn open_panel(&mut self, st: &State) {
+        self.fill_panel(st);
+        self.entry = 0;
+        self.night_knob = f32::from(night(st));
+        self.panel.to = 1.0;
+        self.zone = Zone::Panel;
+        self.net.get("/status");
+        self.net.get("/inputs");
+    }
+
+    fn fill_panel(&mut self, st: &State) {
+        let inputs = match st.replies.get("/inputs").and_then(|r| r.get("inputs")) {
+            Some(Value::Arr(a)) => a.as_slice(),
+            _ => &[],
+        };
+        let text = |i: &Value, k: &str| i.get(k).and_then(Value::as_str).unwrap_or("").to_owned();
+        self.entries = inputs
+            .iter()
+            .filter(|i| i.get("connected").and_then(Value::as_bool) == Some(true))
+            .map(|i| Entry::Input(text(i, "label"), text(i, "appId")))
+            .collect();
+        if st.flag("liveTv", false) {
+            self.entries.push(Entry::LiveTv);
+        }
+        if !self.entries.is_empty() {
+            self.entries.push(Entry::Line);
+        }
+        self.entries.extend([
+            Entry::Brightness,
+            Entry::Night,
+            Entry::Line,
+            Entry::ScreenOff,
+            Entry::Settings,
+        ]);
+        self.entry_focus = vec![0.0; self.entries.len()];
+    }
+
+    /// Draw the panel once, all but invisible, so its shapes and text exist before it is first opened.
+    pub fn warm(&mut self, g: &Gfx, st: &State) {
+        self.fill_panel(st);
+        self.panel.x = 0.004;
+        self.draw_panel(g, st);
+        self.panel.x = 0.0;
+    }
+
+    fn close_panel(&mut self) {
+        self.panel.to = 0.0;
+        self.zone = Zone::Pill;
+    }
+
+    fn step_entry(&mut self, dir: i32) {
+        let mut i = self.entry as i32 + dir;
+        while self.entries.get(i.max(0) as usize) == Some(&Entry::Line) {
+            i += dir;
+        }
+        if (0..self.entries.len() as i32).contains(&i) {
+            self.entry = i as usize;
+        }
+    }
+
+    pub fn key(&mut self, key: Key, st: &mut State) -> Option<Request> {
+        self.chosen = true;
+        match self.zone {
+            Zone::Tiles => {
+                let (col, n) = (self.at % COLS, self.tiles.len());
+                match key {
+                    Key::Left if col > 0 => self.at -= 1,
+                    Key::Right if col + 1 < COLS && self.at + 1 < n => self.at += 1,
+                    Key::Up if self.at < COLS => self.zone = Zone::Pill,
+                    Key::Up => self.at -= COLS,
+                    Key::Down if n > 0 && self.at / COLS < (n - 1) / COLS => {
+                        self.at = (self.at + COLS).min(n - 1)
+                    }
+                    Key::Ok => return self.open(),
+                    _ => {}
+                }
+            }
+            Zone::Pill => match key {
+                Key::Down | Key::Back => self.zone = Zone::Tiles,
+                Key::Ok => self.open_panel(st),
+                _ => {}
+            },
+            Zone::Panel => match key {
+                Key::Up => self.step_entry(-1),
+                Key::Down => self.step_entry(1),
+                Key::Ok => return self.activate_entry(st),
+                Key::Left | Key::Right => {
+                    let dir = if key == Key::Left { -1 } else { 1 };
+                    match self.entries.get(self.entry) {
+                        Some(Entry::Brightness) => self.dim(dir, st),
+                        Some(Entry::Night) if night(st) != (dir > 0) => {
+                            return self.toggle_night(st)
+                        }
+                        _ => {}
+                    }
+                }
+                Key::Back => self.close_panel(),
+            },
+            Zone::Context => {
+                let labels = self.context_labels(st);
+                match key {
+                    Key::Up => self.context_at = self.context_at.saturating_sub(1),
+                    Key::Down => self.context_at = (self.context_at + 1).min(labels.len() - 1),
+                    Key::Ok => {
+                        return self
+                            .activate_context(labels[self.context_at.min(labels.len() - 1)], st)
+                    }
+                    _ => self.reset(),
+                }
+            }
+            Zone::Moving => {
+                let n = self.tiles.len();
+                let to = match key {
+                    Key::Left => self.at.checked_sub(1),
+                    Key::Right => Some(self.at + 1),
+                    Key::Up => self.at.checked_sub(COLS),
+                    Key::Down => Some((self.at + COLS).min(n - 1)),
+                    Key::Ok => {
+                        self.finish_move(true);
+                        let order = Value::Arr(self.order().into_iter().map(Value::Str).collect());
+                        self.net
+                            .save_prefs(&format!("{{\"tileOrder\":{}}}", json(&order)));
+                        st.prefs.insert("tileOrder".into(), order);
+                        None
+                    }
+                    Key::Back => {
+                        self.finish_move(false);
+                        None
+                    }
+                };
+                if let Some(to) = to.filter(|t| *t < n) {
+                    let t = self.tiles.remove(self.at);
+                    self.tiles.insert(to, t);
+                    self.at = to;
+                    self.settle();
+                }
+            }
+        }
+        None
+    }
+
+    /// Open what the focused tile stands for.
+    fn open(&self) -> Option<Request> {
+        let id = &self.app()?.id;
+        Some(match camera(id) {
+            Some(camera) => Request::OpenCamera(camera.into()),
+            None => Request::Launch(id.clone()),
+        })
+    }
+
+    fn activate_context(&mut self, label: &str, st: &mut State) -> Option<Request> {
+        let id = self.app()?.id.clone();
+        self.reset();
+        match label {
+            "Open" => self.open(),
+            "Close" => {
+                self.net.get(&format!("/app/close?id={id}"));
+                None
+            }
+            "Remove from Home Screen" => {
+                let (key, list) = st.set_tile(&id, false);
+                let list = Value::Arr(list.into_iter().map(Value::Str).collect());
+                self.net
+                    .save_prefs(&format!("{{\"{key}\":{}}}", json(&list)));
+                st.prefs.insert(key.into(), list);
+                Some(Request::Toast(
+                    "Removed. To add it again: Settings > Home Screen > Apps".into(),
+                ))
+            }
+            _ => {
+                self.zone = Zone::Moving;
+                self.before_move = self.order();
+                Some(Request::Toast(
+                    "Arrows to move, OK to drop, Back to cancel".into(),
+                ))
+            }
+        }
+    }
+
+    fn finish_move(&mut self, keep: bool) {
+        self.zone = Zone::Tiles;
+        if !keep {
+            let id = self.app().map(|a| a.id.clone()).unwrap_or_default();
+            let order = std::mem::take(&mut self.before_move);
+            self.tiles
+                .sort_by_key(|t| order.iter().position(|a| *a == t.app.id));
+            self.at = order.iter().position(|a| *a == id).unwrap_or(0);
+            self.settle();
+        }
+    }
+
+    fn activate_entry(&mut self, st: &mut State) -> Option<Request> {
+        match self.entries.get(self.entry)?.clone() {
+            Entry::Input(_, id) => {
+                self.reset();
+                Some(Request::Launch(id))
+            }
+            Entry::LiveTv => {
+                self.reset();
+                Some(Request::Launch("com.webos.app.livetv".into()))
+            }
+            Entry::Line => None,
+            Entry::Brightness => {
+                self.dim(1, st);
+                None
+            }
+            Entry::Night => self.toggle_night(st),
+            Entry::ScreenOff => {
+                self.reset();
+                Some(Request::ScreenOff)
+            }
+            Entry::Settings => {
+                self.close_panel();
+                Some(Request::OpenSettings)
+            }
+        }
+    }
+
+    fn dim(&mut self, dir: i32, st: &mut State) {
+        let now = backlight(st).unwrap_or(50);
+        let to = ((now + dir * 10) as f32 / 10.0).round() as i32 * 10;
+        set_status(st, "backlight", Value::Num(to.clamp(0, 100) as f64));
+        self.pressed = (dir, 1.0);
+        self.send_light = Some(Instant::now() + Duration::from_millis(350));
+    }
+
+    fn toggle_night(&mut self, st: &mut State) -> Option<Request> {
+        let on = !night(st);
+        set_status(st, "night", Value::Bool(on));
+        self.net
+            .get(&format!("/set?night={}", if on { "on" } else { "off" }));
+        Some(Request::Toast(
+            if on {
+                "Night Mode On"
+            } else {
+                "Night Mode Off"
+            }
+            .into(),
+        ))
+    }
+
+    pub fn pointer(&mut self, x: f32, y: f32, click: bool, st: &mut State) -> Option<Request> {
+        let hit = self.hits.iter().find(|(r, _)| r.has(x, y)).map(|(_, i)| *i);
+        match self.zone {
+            Zone::Panel => {
+                if let Some(i) = hit {
+                    self.entry = i;
+                    if click {
+                        if self.entries[i] == Entry::Brightness {
+                            // Left half dims, right half brightens, like the two buttons it shows.
+                            let r = self.hits.iter().find(|(_, n)| *n == i)?.0;
+                            self.dim(if x < r.right() - 110.0 { -1 } else { 1 }, st);
+                            return None;
+                        }
+                        return self.activate_entry(st);
+                    }
+                } else if click {
+                    self.close_panel();
+                }
+            }
+            Zone::Context => match hit {
+                Some(i) => {
+                    self.context_at = i;
+                    if click {
+                        let label = *self.context_labels(st).get(i)?;
+                        return self.activate_context(label, st);
+                    }
+                }
+                None if click => self.reset(),
+                None => {}
+            },
+            Zone::Moving => {
+                if click {
+                    return self.key(Key::Ok, st);
+                }
+            }
+            Zone::Tiles | Zone::Pill => {
+                if self.pill_rect.has(x, y) {
+                    self.zone = Zone::Pill;
+                    if click {
+                        self.open_panel(st);
+                    }
+                } else if let Some(i) = self
+                    .tiles
+                    .iter()
+                    .position(|t| rect(t.x.x, t.y.x - self.scroll.x, TILE_W, TILE_H).has(x, y))
+                {
+                    self.zone = Zone::Tiles;
+                    self.at = i;
+                    self.chosen = true;
+                    if click {
+                        return self.open();
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    pub fn step(&mut self, dt: f32, st: &State) -> bool {
+        let tiles = matches!(self.zone, Zone::Tiles | Zone::Context | Zone::Moving);
+        let mut busy = false;
+        for (i, t) in self.tiles.iter_mut().enumerate() {
+            t.focus.to = f32::from(tiles && i == self.at);
+            busy |= t.focus.step(dt, 0.3);
+            busy |= t.x.step(dt, 0.35) | t.y.step(dt, 0.35);
+        }
+        // Some cameras take seconds to connect; start as soon as the tile is chosen.
+        let chosen = self.app().filter(|_| tiles).and_then(|a| camera(&a.id));
+        let slow = chosen.filter(|id| st.camera(id).is_some_and(|c| c.warm));
+        if let Some(id) = slow.filter(|_| !self.camera_ready) {
+            self.net.get(&format!("/cameras/warm?id={id}"));
+        }
+        self.camera_ready = slow.is_some();
+        // The row above the focused one stays in view.
+        self.scroll.to = (self.at / COLS).saturating_sub(1) as f32 * SHELF_PITCH;
+        busy |= self.scroll.step(dt, 0.35);
+        self.pill.to = f32::from(self.zone == Zone::Pill);
+        busy |= self.pill.step(dt, 0.25);
+        busy |= self.press.step(dt, 0.18);
+        busy |= self
+            .panel
+            .step(dt, if self.panel.to > 0.5 { 0.42 } else { 0.28 });
+        busy |= self.context.step(dt, 0.3);
+        let ease = 1.0 - (-dt / 0.045).exp();
+        let mut go = |v: &mut f32, to: f32| {
+            if (*v - to).abs() < 0.004 {
+                *v = to;
+            } else {
+                *v += (to - *v) * ease;
+                busy = true;
+            }
+        };
+        for (i, v) in self.entry_focus.iter_mut().enumerate() {
+            go(v, f32::from(i == self.entry));
+        }
+        go(&mut self.night_knob, f32::from(night(st)));
+        go(&mut self.pressed.1, 0.0);
+        if self.send_light.is_some_and(|t| t <= Instant::now()) {
+            self.send_light = None;
+            if let Some(v) = backlight(st) {
+                self.net.get(&format!("/set?backlight={v}"));
+            }
+        }
+        busy
+    }
+
+    /// Glow in the colour of the focused app, for when there is no moving background.
+    pub fn draw_glow(&self, g: &Gfx) {
+        g.fill(rect(0.0, 0.0, W, H), rgb(0x0b0b0e));
+        for t in &self.tiles {
+            if t.focus.x > 0.0 {
+                g.glow(
+                    rect(-200.0, -700.0, 2320.0, 1700.0),
+                    glow(t.app.tint).a(0.55 * t.focus.x),
+                );
+            }
+        }
+    }
+
+    pub fn draw(&mut self, g: &Gfx, st: &State, art: &HashMap<String, Tex>, clock: &str) {
+        self.hits.clear();
+        // Weight the lower part so shelves and labels stay readable on any clip.
+        g.fill(rect(0.0, 0.0, W, H), BLACK.a(0.08));
+        g.fade_down(rect(0.0, 260.0, W, H - 260.0), BLACK.a(0.72));
+
+        // Rows on their way out at the top make room for the clock.
+        let shown = |y: f32| ((y - 130.0) / 150.0).clamp(0.0, 1.0);
+        for row in 0..self.tiles.len().div_ceil(COLS) {
+            let alpha = shown(SHELF_Y + row as f32 * SHELF_PITCH - self.scroll.x);
+            let shelf = rect(
+                LEFT - 26.0,
+                SHELF_Y + row as f32 * SHELF_PITCH - self.scroll.x - 24.0,
+                W - 2.0 * LEFT + 52.0,
+                TILE_H + 48.0,
+            );
+            g.shadow(shelf.down(12.0), 40.0, 30, BLACK.a(0.28 * alpha));
+            g.round(shelf, 40.0, rgb(0x26262b).a(0.42 * alpha));
+        }
+        // Ascending focus, so the lifting tile lies on top of its neighbours.
+        let mut order: Vec<&Tile> = self.tiles.iter().collect();
+        order.sort_by(|a, b| a.focus.x.total_cmp(&b.focus.x));
+        for t in order {
+            let f = t.focus.x;
+            let app = &t.app;
+            let alpha = shown(t.y.x - self.scroll.x);
+            if self.away.as_deref() == Some(app.id.as_str()) || alpha <= 0.0 {
+                continue;
+            }
+            let r = self.tile_pose(t);
+            if f > 0.0 {
+                g.shadow(
+                    r.down(6.0 + 14.0 * f),
+                    TILE_R,
+                    34,
+                    BLACK.a(0.62 * f * alpha),
+                );
+            }
+            match art.get(&app.id) {
+                // The picture carries a transparent pixel on each side; see `Image::round`.
+                Some(a) => g.image(a, r.grow(r.w / (a.w - 2.0)), alpha),
+                None => {
+                    g.round(r, TILE_R, rgb(app.tint).a(alpha));
+                    g.text_fit(
+                        Style::BodyEm,
+                        r.x + r.w / 2.0,
+                        r.mid(),
+                        Align::Center,
+                        r.w - 30.0,
+                        &app.name,
+                        ink_on(app.tint).a(alpha),
+                    );
+                }
+            }
+            g.text(
+                Style::Body,
+                t.x.x + TILE_W / 2.0,
+                t.y.x - self.scroll.x + TILE_H + 45.0,
+                Align::Center,
+                &app.name,
+                WHITE.a(f * alpha),
+            );
+        }
+        self.draw_pill(g, clock);
+        self.draw_panel(g, st);
+        self.draw_context(g, st);
+    }
+
+    fn draw_pill(&mut self, g: &Gfx, clock: &str) {
+        let f = self.pill.x;
+        let time = g.text_width(Style::BodyEm, clock);
+        let w = 28.0 + time + 18.0 + 36.0 + 22.0;
+        let r = rect(W - LEFT - w, 56.0, w, 68.0);
+        self.pill_rect = r;
+        let r = r.grow(2.0 * f);
+        g.shadow(r.down(8.0 + 6.0 * f), 34.0, 26, BLACK.a(0.30 + 0.15 * f));
+        g.round(r, r.h / 2.0, rgb(0x2a2a30).a(0.55).mix(WHITE.a(0.96), f));
+        let ink = WHITE.mix(BLACK, f);
+        g.text(Style::BodyEm, r.x + 28.0, r.mid(), Align::Left, clock, ink);
+        let gear = r.x + 28.0 + time + 18.0 + 18.0;
+        g.icon(Icon::Gear, 36, gear, r.mid(), ink.a(0.92));
+    }
+
+    fn draw_panel(&mut self, g: &Gfx, st: &State) {
+        let t = self.panel.x;
+        if t <= 0.002 {
+            return;
+        }
+        const ROW: f32 = 74.0;
+        const LINE: f32 = 21.0;
+        let height = |e: &Entry| if *e == Entry::Line { LINE } else { ROW };
+        let h = 28.0 + self.entries.iter().map(height).sum::<f32>();
+        let labels = self.entries.iter().map(|e| match e {
+            Entry::Input(label, _) => g.text_width(Style::Body, label) + 110.0,
+            _ => 0.0,
+        });
+        let w = labels.fold(480.0, f32::max).min(760.0);
+        let r = rect(
+            self.pill_rect.right() - w,
+            self.pill_rect.y + self.pill_rect.h + 18.0,
+            w,
+            h,
+        );
+        let mut hits = Vec::new();
+        // It grows out of the gear: small and clear at first, then settling to full size.
+        let origin = (self.pill_rect.right() - 40.0, self.pill_rect.mid());
+        let scale = (0.55 + 0.45 * t, 0.35 + 0.65 * t);
+        g.group((t * 1.6).min(1.0), scale, origin, || {
+            g.shadow(r.down(24.0), 36.0, 52, BLACK.a(0.5));
+            g.round(r, 36.0, rgb(0x232327).a(0.985));
+            g.rim(r, 36.0, WHITE.a(0.20));
+            let mut y = r.y + 14.0;
+            for (i, e) in self.entries.iter().enumerate() {
+                if *e == Entry::Line {
+                    g.fill(rect(r.x + 34.0, y + 10.0, r.w - 68.0, 1.0), WHITE.a(0.13));
+                    y += LINE;
+                    continue;
+                }
+                let row = rect(r.x + 14.0, y, r.w - 28.0, ROW);
+                y += ROW;
+                let f = self.entry_focus[i];
+                if f > 0.0 {
+                    g.round(row, 23.0, WHITE.a(0.95 * f));
+                }
+                let ink = WHITE.a(0.95).mix(BLACK, f);
+                let (icon, label) = match e {
+                    Entry::Input(label, _) => (Icon::Input, label.as_str()),
+                    Entry::LiveTv => (Icon::LiveTv, "Live TV"),
+                    Entry::Brightness => (Icon::Sun, "Brightness"),
+                    Entry::Night => (Icon::Moon, "Night Mode"),
+                    Entry::ScreenOff => (Icon::Power, "Screen Off"),
+                    _ => (Icon::Gear, "Settings"),
+                };
+                g.icon(icon, 36, row.x + 42.0, row.mid(), ink.a(0.92));
+                g.text_fit(
+                    Style::Body,
+                    row.x + 78.0,
+                    row.mid(),
+                    Align::Left,
+                    row.w - 98.0,
+                    tr(label),
+                    ink,
+                );
+                let right = row.right() - 18.0;
+                if *e == Entry::Night {
+                    switch(g, right, row.mid(), self.night_knob, f);
+                }
+                if *e == Entry::Brightness {
+                    let value = backlight(st).map_or("…".into(), |v| format!("{v} %"));
+                    for (dir, cx, icon) in [
+                        (-1, right - 180.0, Icon::Minus),
+                        (1, right - 24.0, Icon::Plus),
+                    ] {
+                        let hit = if self.pressed.0 == dir {
+                            self.pressed.1
+                        } else {
+                            0.0
+                        };
+                        let d = rect(cx - 24.0, row.mid() - 24.0, 48.0, 48.0).grow(6.0 * hit);
+                        g.round(
+                            d,
+                            d.w / 2.0,
+                            WHITE.a(0.12).mix(BLACK.a(0.08 + 0.12 * hit), f),
+                        );
+                        g.icon(icon, 34, cx, row.mid(), ink);
+                    }
+                    g.text(
+                        Style::Body,
+                        right - 102.0,
+                        row.mid(),
+                        Align::Center,
+                        &value,
+                        ink,
+                    );
+                }
+                hits.push((row, i));
+            }
+        });
+        if self.zone == Zone::Panel {
+            self.hits = hits;
+        }
+    }
+
+    fn draw_context(&mut self, g: &Gfx, st: &State) {
+        let t = self.context.x;
+        if t <= 0.002 {
+            return;
+        }
+        let labels = self.context_labels(st);
+        let tile = &self.tiles[self.at];
+        let (w, h) = (470.0, 24.0 + labels.len() as f32 * 72.0);
+        let (cx, bottom) = (tile.x.x + TILE_W / 2.0, tile.y.x - 26.0);
+        let r = rect((cx - w / 2.0).clamp(40.0, W - 40.0 - w), bottom - h, w, h);
+        let mut hits = Vec::new();
+        g.group(
+            (t * 1.5).min(1.0),
+            (0.7 + 0.3 * t, 0.7 + 0.3 * t),
+            (cx, bottom),
+            || {
+                g.shadow(r.down(20.0), 32.0, 44, BLACK.a(0.5));
+                g.round(r, 32.0, rgb(0x232327).a(0.985));
+                g.rim(r, 32.0, WHITE.a(0.18));
+                for (i, label) in labels.iter().enumerate() {
+                    let row = rect(r.x + 12.0, r.y + 12.0 + i as f32 * 72.0, r.w - 24.0, 72.0);
+                    let on = f32::from(i == self.context_at);
+                    highlight(g, row, 21.0, on);
+                    g.text(
+                        Style::Body,
+                        row.x + 28.0,
+                        row.mid(),
+                        Align::Left,
+                        tr(label),
+                        WHITE.mix(BLACK, on),
+                    );
+                    hits.push((row, i));
+                }
+            },
+        );
+        if self.zone == Zone::Context {
+            self.hits = hits;
+        }
+    }
+}
+
+fn is_light(tint: u32) -> bool {
+    let part = |shift: u32| ((tint >> shift) & 0xff) as f32;
+    0.30 * part(16) + 0.59 * part(8) + 0.11 * part(0) > 150.0
+}
+
+/// Black or white, whichever can be read on this colour.
+fn ink_on(tint: u32) -> gfx::Color {
+    if is_light(tint) {
+        BLACK
+    } else {
+        WHITE
+    }
+}
+
+/// Light behind the shelves. White tiles would fill the room with fog.
+fn glow(tint: u32) -> gfx::Color {
+    rgb(if is_light(tint) { 0x39404c } else { tint })
+}
+
+fn night(st: &State) -> bool {
+    st.replies
+        .get("/status")
+        .and_then(|r| r.get("night"))
+        .and_then(Value::as_bool)
+        == Some(true)
+}
+
+fn backlight(st: &State) -> Option<i32> {
+    Some(st.replies.get("/status")?.get("backlight")?.as_f64()? as i32)
+}
+
+fn set_status(st: &mut State, key: &str, value: Value) {
+    let status = st
+        .replies
+        .entry("/status".into())
+        .or_insert_with(|| Value::Obj(Default::default()));
+    if let Value::Obj(m) = status {
+        m.insert(key.into(), value);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn list(json: &str) -> Vec<App> {
+        apps(&offpixel_json::parse(json).unwrap(), &Value::Null)
+    }
+
+    fn ids(home: &Home) -> Vec<String> {
+        home.order()
+    }
+
+    #[test]
+    fn popular_apps_first_then_by_name() {
+        let apps = list(
+            r##"[{"id":"z","title":"Alpha"},{"id":"a","title":"beta","color":"#102030"},
+                {"id":"org.webosbrew.offpixel","title":"Offpixel"},{"id":"netflix","title":"Netflix"}]"##,
+        );
+        let ids: Vec<&str> = apps.iter().map(|a| a.id.as_str()).collect();
+        assert_eq!(ids, ["netflix", "z", "a"]);
+        assert_eq!(apps[2].tint, 0x102030);
+    }
+
+    #[test]
+    fn names_can_be_read_on_every_tile() {
+        assert_eq!(ink_on(0xffffff), BLACK);
+        assert_eq!(ink_on(0x113ccf), WHITE);
+    }
+
+    #[test]
+    fn cameras_come_last_and_say_so() {
+        let cameras = offpixel_json::parse(r#"[{"id":"door","name":"Front door"}]"#).unwrap();
+        let tiles = apps(&Value::Null, &cameras);
+        assert_eq!(camera(&tiles[0].id), Some("door"));
+        assert_eq!(camera("netflix"), None);
+    }
+
+    #[test]
+    fn order_and_hidden_tiles_survive_an_update_of_the_list() {
+        let mut home = Home::new(Net::silent());
+        let all = list(r#"[{"id":"a","title":"A"},{"id":"b","title":"B"},{"id":"c","title":"C"}]"#);
+        home.arrange(&all, &["c".into()], &["b".into()]);
+        assert_eq!(ids(&home), ["c", "a"]);
+        home.key(Key::Right, &mut State::default());
+        home.arrange(&all, &[], &[]);
+        assert_eq!(ids(&home), ["a", "b", "c"]);
+        assert_eq!(home.app().unwrap().id, "a", "focus stays on the app");
+    }
+
+    #[test]
+    fn an_empty_home_screen_takes_every_key() {
+        let mut home = Home::new(Net::silent());
+        let mut st = State::default();
+        for key in [Key::Left, Key::Right, Key::Down, Key::Ok, Key::Back] {
+            assert!(home.key(key, &mut st).is_none());
+        }
+        assert!(home.hold().is_none());
+    }
+}

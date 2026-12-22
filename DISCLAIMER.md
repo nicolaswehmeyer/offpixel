@@ -1,10 +1,10 @@
 # Disclaimer
 
-**Private and non-commercial.** Oxolight is a hobby project by a private person, made in spare time and given away for free.
+**Private and non-commercial.** Offpixel is a hobby project by a private person, made in spare time and given away for free.
 It is not a product or a service, there is nothing to buy, and nobody earns money with it. There is no claim to support, fixes
 or further development.
 
-**At your own risk.** Oxolight changes how your TV works. For that the TV has to be opened (rooted), which its manufacturer
+**At your own risk.** Offpixel changes how your TV works. For that the TV has to be opened (rooted), which its manufacturer
 does not intend. This can go wrong. Possible consequences include malfunctions, loss of settings and data, apps
 that stop working, a TV that no longer starts, and the loss of warranty or of support by the manufacturer. You alone
 decide whether to do this, and you bear the consequences.
@@ -14,7 +14,7 @@ the contributors are not liable for any damage that comes from using it or from 
 to other devices, to data or to anything else. Liability that cannot be excluded by law, for example for intent, stays
 unaffected. Sections 7 and 8 of the [licence](LICENSE) apply in addition.
 
-**Your own device, your own law.** Use Oxolight only on a TV that belongs to you, or with the owner's permission. The rules for changing
+**Your own device, your own law.** Use Offpixel only on a TV that belongs to you, or with the owner's permission. The rules for changing
 the software of your own devices differ from country to country, and so do the terms of streaming services. It is up to
 you to find out what applies to you. Nothing here is legal advice.
 
@@ -23,7 +23,7 @@ These are independent projects with their own licences. They are not checked, ma
 
 **No connection to LG.** This project is not affiliated with, endorsed by or supported by LG Electronics or any streaming service.
 LG, webOS and all other names and logos belong to their owners and are used only to say what this software works
-with. Oxolight contains no software or firmware by LG and does not circumvent copy protection.
+with. Offpixel contains no software or firmware by LG and does not circumvent copy protection.
 
-**Your data.** Oxolight collects nothing. When the Mac app opens, it asks GitHub for the latest version; GitHub sees your IP
+**Your data.** Offpixel collects nothing. When the Mac app opens, it asks GitHub for the latest version; GitHub sees your IP
 address, as with every website. The TV does the same when you check for updates there. What you enter, such as camera addresses, stays on your TV.

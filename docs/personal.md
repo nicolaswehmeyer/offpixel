@@ -15,8 +15,8 @@ The Mac app copies videos to the TV: choose **Wallpapers**.
 - **Add a video** takes any MP4 or MOV with H.264 or HEVC. A video that ends the way it begins looks best, because it is
   repeated. Up to 4K, and without sound: it stays silent anyway.
 
-200 MB always stay free for apps. The videos survive updates of Oxolight and go when you remove it. Without the app,
-`oxo-install` does the same: `wallpapers`, `add-pack`, `add-video` and `remove-video`.
+200 MB always stay free for apps. The videos survive updates of Offpixel and go when you remove it. Without the app,
+`offpixel-install` does the same: `wallpapers`, `add-pack`, `add-video` and `remove-video`.
 
 The six videos are "Earth, Moon and Sun", courtesy of NASA: the Earth filmed from the International Space Station
 (Johnson Space Center), the Moon's Apennines by the [Scientific Visualization Studio](https://svs.gsfc.nasa.gov/4655),
@@ -48,17 +48,17 @@ has to be the first frame of the video, 1920 x 1080: it bridges the moment until
 ## Startup logo
 
 Any PNG with a transparent or black background. Choose it in the Mac app with **Startup logo**, or send it with
-`oxo-install logo <ip> picture.png`. Settings, Home Screen, Startup Logo switches between it, Oxolight's and none.
+`offpixel-install logo <ip> picture.png`. Settings, Home Screen, Startup Logo switches between it, Offpixel's and none.
 Only use pictures you may use.
 
 ## Tiles
 
 A tile shows the app's own icon on its own colour. To use a picture of yours, place it on the TV as
-`assets/tiles/<app id>.png`, 500 x 280, in Oxolight's app folder. `<app id>-logo.png` of the same size, transparent, is
+`assets/tiles/<app id>.png`, 500 x 280, in Offpixel's app folder. `<app id>-logo.png` of the same size, transparent, is
 shown while the app opens.
 
 ## A control service of your own
 
 The home screen gets everything over HTTP from `127.0.0.1:9123`. If you run something with the same interface as
-`crates/oxo-tvd`, for example to connect your home automation, create the file
-`/var/lib/webosbrew/oxolight/external-service` and the built-in service stays off.
+`crates/offpixel-control`, for example to connect your home automation, create the file
+`/var/lib/webosbrew/offpixel/external-service` and the built-in service stays off.

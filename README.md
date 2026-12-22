@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="brand/lockup-white.svg">
-    <img src="brand/lockup.svg" alt="Oxolight" width="320">
+    <img src="brand/lockup.svg" alt="Offpixel" width="320">
   </picture>
 </p>
 
@@ -9,13 +9,13 @@
 
 ![The home screen: one row of apps on a dark background, clock and settings in the corner](docs/images/home.jpg)
 
-**LG's home screen takes 124 MB of the TV's memory. Oxolight takes 12.**
+**LG's home screen takes 124 MB of the TV's memory. Offpixel takes 12.**
 
-Oxolight replaces the home screen of LG webOS TVs. Everything that runs on the TV is native Rust: no browser, no web view,
+Offpixel replaces the home screen of LG webOS TVs. Everything that runs on the TV is native Rust: no browser, no web view,
 no framework in between. The interface is drawn straight on the GPU with OpenGL ES, and video goes to the TV's own 4K hardware
 decoder. When nothing moves, nothing is drawn.
 
-| On the same TV | LG's home screen | Oxolight |
+| On the same TV | LG's home screen | Offpixel |
 |---|---|---|
 | Memory | 124 MB | 12 MB |
 | Processor, with a 4K video behind the apps | has no video background | 0.4 % of one core |
@@ -42,7 +42,7 @@ The interface is available in English and German. It follows the TV, or you choo
 
 ## Will it work on my TV?
 
-Oxolight needs root, which means full access to the TV. LG does not offer that, so the installer opens the TV through a
+Offpixel needs root, which means full access to the TV. LG does not offer that, so the installer opens the TV through a
 gap in LG's software. That gap is open on many TVs and closed on some.
 
 | webOS | Marketing name | State |
@@ -61,12 +61,12 @@ If you try it on a TV that is not confirmed yet, please [tell us how it went](..
 
 You need a Mac with macOS 12 or newer, in the same network as the TV.
 
-1. Download **Oxolight.dmg** from the [latest release](../../releases/latest) and drag the app to Applications.
+1. Download **Offpixel.dmg** from the [latest release](../../releases/latest) and drag the app to Applications.
 2. Open it. macOS asks whether it may use the local network; it needs that to reach the TV.
 3. Press **Patch**. Read what will be downloaded, and agree.
 4. The TV asks twice: accept the connection, and later choose *Reboot now*.
 
-A few minutes later the TV starts with Oxolight. There is also a [command line version](docs/building.md).
+A few minutes later the TV starts with Offpixel. There is also a [command line version](docs/building.md).
 
 ![The Mac app with the Patch button](docs/images/app.png)
 
@@ -76,20 +76,20 @@ The app does nothing that you could not do by hand. These are the steps:
 
 | Step | What happens | Who does it |
 |---|---|---|
-| Find | Looks for LG's control port in your network and asks for the webOS version | Oxolight |
-| Download | Fetches SlopBro, and Python if your Mac has none, and compares checksums | Oxolight, after you agreed |
+| Find | Looks for LG's control port in your network and asks for the webOS version | Offpixel |
+| Download | Fetches SlopBro, and Python if your Mac has none, and compares checksums | Offpixel, after you agreed |
 | Open | Gets root through a known gap and installs the Homebrew Channel, which keeps the TV open | SlopBro |
-| Secure | Puts a key on the TV that only your Mac has, then closes the open telnet shell | Oxolight |
-| Copy | Copies Oxolight, 1.3 MB, to two folders | Oxolight |
-| Start | Restarts the TV | Oxolight |
+| Secure | Puts a key on the TV that only your Mac has, then closes the open telnet shell | Offpixel |
+| Copy | Copies Offpixel, 1.3 MB, to two folders | Offpixel |
+| Start | Restarts the TV | Offpixel |
 
 A TV that is rooted already skips the first half.
 
-**On the TV** Oxolight lives in `/media/developer/apps` and `/var/lib/webosbrew`, where homebrew belongs. LG's system
+**On the TV** Offpixel lives in `/media/developer/apps` and `/var/lib/webosbrew`, where homebrew belongs. LG's system
 partition is not changed. A small program takes the place of LG's home screen each time the TV starts, by covering
 one file in memory. [docs/home-screen.md](docs/home-screen.md) has the details, and what turned out not to work.
 
-**On your network** the TV talks to nobody because of Oxolight, except to cameras and videos you add yourself, and to
+**On your network** the TV talks to nobody because of Offpixel, except to cameras and videos you add yourself, and to
 GitHub when you press **Check for Updates**. There is no
 telemetry. The Mac app asks GitHub for a newer version when it opens. The control service on the TV listens to the TV
 itself only and refuses requests from web pages.
@@ -102,11 +102,11 @@ their authors, and stops if a checksum does not match.
 | Package | Purpose | Licence |
 |---|---|---|
 | [SlopBro](https://github.com/throwaway96/slopbro) 0.1.0 by throwaway96 | Opens the TV | AGPL-3.0 |
-| [Homebrew Channel](https://github.com/webosbrew/webos-homebrew-channel) 0.7.3 by webosbrew | Keeps it open, starts Oxolight. Downloaded by the TV | MIT |
+| [Homebrew Channel](https://github.com/webosbrew/webos-homebrew-channel) 0.7.3 by webosbrew | Keeps it open, starts Offpixel. Downloaded by the TV | MIT |
 | [Earth, Moon and Sun](docs/personal.md#videos-behind-the-apps), made from NASA footage | Video wallpapers, optional | Public domain |
 | [Python](https://github.com/astral-sh/python-build-standalone) 3.13 | Runs SlopBro on Macs without Python | PSF-2.0 |
 
-Oxolight stands on the work of these people. If it is useful to you, consider supporting them.
+Offpixel stands on the work of these people. If it is useful to you, consider supporting them.
 
 ## Updates
 
@@ -118,7 +118,7 @@ When the app opens, it looks at two things: whether there is a newer release her
    settings.
 
 You can also update on the TV, without the Mac: Settings, System, **Software Update**. The TV downloads the new version from
-the release page, checks its signature and restarts Oxolight. If the new version does not come up, the one before returns.
+the release page, checks its signature and restarts Offpixel. If the new version does not come up, the one before returns.
 
 Nothing is installed without your click.
 
@@ -142,13 +142,13 @@ remove it in its own settings. If the TV ever starts without a usable screen, se
 After the installation you have SSH access to your TV, with a key that only your Mac holds:
 
 ```sh
-ssh -i ~/Library/Application\ Support/Oxolight/id_ed25519 root@<tv>
+ssh -i ~/Library/Application\ Support/Offpixel/id_ed25519 root@<tv>
 ```
 
 Change the code, by hand or with a coding agent, and put it on the TV in seconds:
 
 ```sh
-tv/deploy.sh <tv> ~/Library/Application\ Support/Oxolight/id_ed25519
+tv/deploy.sh <tv> ~/Library/Application\ Support/Offpixel/id_ed25519
 ```
 
 Tiles, videos, the startup logo and even the control service can be replaced without touching the code, see
@@ -161,7 +161,7 @@ mistakes it for this one.
 ## Build it yourself
 
 ```sh
-git clone https://github.com/nicolaswehmeyer/oxolight && cd oxolight
+git clone https://github.com/nicolaswehmeyer/offpixel && cd offpixel
 cargo test
 build/package.sh      # what runs on the TV
 build/app.sh          # the Mac app
@@ -171,23 +171,23 @@ build/app.sh          # the Mac app
 
 | Folder | Content |
 |---|---|
-| `crates/oxo-gl` | The home screen: SDL2 and OpenGL ES, tiles, menu, settings, screensaver |
-| `crates/oxo-launchd` | The daemon behind it: starts apps, plays video, handles the Home key |
-| `crates/oxo-tvd` | The control service behind the settings menu |
-| `crates/oxo-install`, `crates/oxo-ssap` | Finding the TV and installing, LG's network protocol |
-| `crates/oxo-json` | A small JSON parser |
-| `app` | The Mac app, a Tauri window around `oxo-install` |
+| `crates/offpixel-ui` | The home screen: SDL2 and OpenGL ES, tiles, menu, settings, screensaver |
+| `crates/offpixeld` | The daemon behind it: starts apps, plays video, handles the Home key |
+| `crates/offpixel-control` | The control service behind the settings menu |
+| `crates/offpixel-install`, `crates/offpixel-ssap` | Finding the TV and installing, LG's network protocol |
+| `crates/offpixel-json` | A small JSON parser |
+| `app` | The Mac app, a Tauri window around `offpixel-install` |
 | `tv` | Boot hooks, installation and removal on the TV |
 | `docs` | How things work, and what was learned the hard way |
 
 ## Legal
 
-**Oxolight is a private hobby project. It is not commercial: nobody earns anything with it, and there is no support to rely on.
+**Offpixel is a private hobby project. It is not commercial: nobody earns anything with it, and there is no support to rely on.
 You use it at your own risk.** Please read the [disclaimer](DISCLAIMER.md) before you change your TV.
 
-Oxolight is licensed under [Apache-2.0](LICENSE). Its interface font is Hanken Grotesk, under the SIL Open Font License.
+Offpixel is licensed under [Apache-2.0](LICENSE). Its interface font is Hanken Grotesk, under the SIL Open Font License.
 
 This project is not affiliated with or endorsed by LG Electronics. LG, webOS and all app names and logos belong to
 their owners; the logos in the pictures are drawn from the apps installed on the TV and are not part of this repository.
-Oxolight contains no LG software and no firmware. It does not touch copy protection, and streaming apps run
+Offpixel contains no LG software and no firmware. It does not touch copy protection, and streaming apps run
 unchanged. Whether you may root a device you own depends on where you live. Please check before you do.

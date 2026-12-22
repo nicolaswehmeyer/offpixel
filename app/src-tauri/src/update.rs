@@ -10,14 +10,14 @@ use std::process::Command;
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// A build for testing may look elsewhere; see `docs/building.md`.
-const RELEASES: &str = match option_env!("OXO_RELEASES") {
+const RELEASES: &str = match option_env!("OFFPIXEL_RELEASES") {
     Some(url) => url,
-    None => "https://github.com/nicolaswehmeyer/oxolight/releases",
+    None => "https://github.com/nicolaswehmeyer/offpixel/releases",
 };
 
 /// What the signature has to say: Apple's Developer ID, our identifier, our team.
 const SIGNED_BY_US: &str = "=anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists \
-    and identifier \"io.github.nicolaswehmeyer.oxolight\" and certificate leaf[subject.OU] = \"RSNRB7EA8H\"";
+    and identifier \"io.github.nicolaswehmeyer.offpixel\" and certificate leaf[subject.OU] = \"RSNRB7EA8H\"";
 
 /// The latest release, if it is newer than this app.
 pub fn newer() -> Result<Option<String>, String> {
@@ -44,11 +44,11 @@ pub fn install(version: &str, dir: &Path) -> Result<PathBuf, String> {
     let _ = std::fs::remove_dir_all(&work);
     let disk = work.join("disk");
     std::fs::create_dir_all(&disk).map_err(|e| e.to_string())?;
-    let image = work.join("Oxolight.dmg");
+    let image = work.join("Offpixel.dmg");
     run(curl()
         .args(["-L", "--retry", "2", "-o"])
         .arg(&image)
-        .arg(format!("{RELEASES}/download/v{version}/Oxolight.dmg")))
+        .arg(format!("{RELEASES}/download/v{version}/Offpixel.dmg")))
     .map_err(|_| "The update could not be downloaded.")?;
     run(Command::new("/usr/bin/hdiutil")
         .args(["attach", "-quiet", "-nobrowse", "-readonly", "-mountpoint"])
@@ -58,7 +58,7 @@ pub fn install(version: &str, dir: &Path) -> Result<PathBuf, String> {
     // A copy next to the old app, so that the swap below is one step on the same disk.
     let fresh = here.with_extension("update");
     let copied = run(Command::new("/usr/bin/ditto")
-        .arg(disk.join("Oxolight.app"))
+        .arg(disk.join("Offpixel.app"))
         .arg(&fresh));
     let _ = run(Command::new("/usr/bin/hdiutil")
         .args(["detach", "-quiet", "-force"])
@@ -66,7 +66,7 @@ pub fn install(version: &str, dir: &Path) -> Result<PathBuf, String> {
     let _ = std::fs::remove_dir_all(&work);
     let checked = copied
         .map_err(|_| {
-            "The app's folder cannot be changed. Move Oxolight to Applications and try again."
+            "The app's folder cannot be changed. Move Offpixel to Applications and try again."
                 .to_owned()
         })
         .and_then(|_| check(&fresh, version))
@@ -120,7 +120,7 @@ fn this_app() -> Result<PathBuf, String> {
     // Opened from the disk image, or moved out of sight by macOS until the user has moved it.
     if path.starts_with("/Volumes/") || path.contains("/AppTranslocation/") {
         return Err(
-            "Move Oxolight to the Applications folder first, then open it from there.".into(),
+            "Move Offpixel to the Applications folder first, then open it from there.".into(),
         );
     }
     Ok(app.to_owned())
@@ -142,7 +142,7 @@ pub fn restart(path: &Path) {
 fn curl() -> Command {
     let mut c = Command::new("/usr/bin/curl");
     c.args(["-fsS", "--connect-timeout", "10"]);
-    if option_env!("OXO_RELEASES").is_none() {
+    if option_env!("OFFPIXEL_RELEASES").is_none() {
         c.args(["--proto", "=https"]);
     }
     c
@@ -188,7 +188,7 @@ mod tests {
 
     #[test]
     fn unsigned_apps_are_refused() {
-        let app = std::env::temp_dir().join(format!("oxo-{}.app", std::process::id()));
+        let app = std::env::temp_dir().join(format!("offpixel-{}.app", std::process::id()));
         std::fs::create_dir_all(app.join("Contents")).unwrap();
         assert!(check(&app, "9.9.9").is_err());
         // Signed, but not by us.
@@ -198,7 +198,7 @@ mod tests {
 
     #[test]
     fn a_failed_swap_keeps_the_old_app() {
-        let dir = std::env::temp_dir().join(format!("oxo-swap-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("offpixel-swap-{}", std::process::id()));
         let here = dir.join("A.app");
         std::fs::create_dir_all(&here).unwrap();
         assert!(swap(&here, &dir.join("missing")).is_err());
