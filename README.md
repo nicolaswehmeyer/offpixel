@@ -95,7 +95,8 @@ one file in memory. [docs/home-screen.md](docs/home-screen.md) has the details, 
 **On your network** the TV talks to nobody because of Offpixel, except to cameras and videos you add yourself, to
 GitHub when you press **Check for Updates**, and to
 [Open-Meteo](https://open-meteo.com) if you turn on the weather. Unless you choose a city, [GeoJS](https://www.geojs.io) is asked
-which one your internet address belongs to. There is no
+which one your internet address belongs to. To tell you when the internet is gone, the TV asks your own router's DNS server once a
+minute while the home screen is in front. There is no
 telemetry. The Mac app asks GitHub for a newer version when it opens. The control service on the TV listens to the TV
 itself only and refuses requests from web pages.
 
