@@ -5,7 +5,7 @@
   </picture>
 </p>
 
-<p align="center"><b>Unleash your LG OLED TV - beautiful, commercial/adware-free &amp; Rust-native</b></p>
+<p align="center"><b>Unleash your LG OLED TV.</b><br>A beautiful, ad-free home screen, native in Rust.</p>
 
 ![The home screen: one row of apps on a dark background, clock and settings in the corner](docs/images/home.jpg)
 
