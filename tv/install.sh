@@ -26,16 +26,6 @@ case "$(uname -m)" in
 esac
 [ "$(df -k "$(dirname "$APP")" | awk 'END { print $(NF-2) }')" -gt 8192 ] || fail "less than 8 MB of free space"
 
-# Until version 0.3.1 this was called Oxolight. What the user has set and stored moves over. What runs keeps running until
-# the TV restarts.
-OLD=$(dirname "$APP")/org.webosbrew.oxolight
-if [ -d "$OLD" ]; then
-    rm -f "$BREW/init.d/oxolight" "$BREW/init.d/oxohome"
-    [ -d "$APP" ] || mv "$OLD" "$APP"
-    [ -d "$BASE" ] || [ ! -d "$BREW/oxolight" ] || mv "$BREW/oxolight" "$BASE"
-    rm -rf "$OLD" "$BREW/oxolight" "$APP/oxo-gl" "$BASE/oxo-launchd" "$BASE/package"
-fi
-
 mkdir -p "$APP" "$BASE" "$BREW/init.d"
 
 # A running program has to be replaced by a new file, not overwritten.
@@ -45,7 +35,6 @@ put "bin/offpixeld.$arch" "$BASE/offpixeld" 755
 put uninstall.sh "$BASE/uninstall.sh" 755
 rm -rf "$APP/assets.new"; cp -R app/assets "$APP/assets.new"
 # Pictures and fonts the user has put there stay.
-[ -d "$APP/assets/aerials" ] && [ ! -d "$APP/wallpapers" ] && mv "$APP/assets/aerials" "$APP/wallpapers" # before 0.3.0
 for own in tiles fonts/local; do
     [ -d "$APP/assets/$own" ] && [ ! -d "$APP/assets.new/$own" ] && mv "$APP/assets/$own" "$APP/assets.new/$own"
 done

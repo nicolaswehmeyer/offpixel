@@ -109,14 +109,7 @@ pub struct Installer<'a> {
 /// Where this computer keeps the key and the downloads.
 pub fn data_dir() -> PathBuf {
     let home = std::env::var_os("HOME").map_or_else(std::env::temp_dir, PathBuf::from);
-    let support = home.join("Library/Application Support");
-    let dir = support.join("Offpixel");
-    // The key to the TV is in there. Until version 0.3.1 the app had another name.
-    let before = support.join("Oxolight");
-    if before.exists() && !dir.exists() {
-        let _ = std::fs::rename(before, &dir);
-    }
-    dir
+    home.join("Library/Application Support/Offpixel")
 }
 
 const QUICK: Duration = Duration::from_millis(1200);
