@@ -1974,7 +1974,7 @@ dependencies = [
 
 [[package]]
 name = "offpixel-app"
-version = "0.6.1"
+version = "0.7.0"
 dependencies = [
  "offpixel-install",
  "serde",
@@ -1984,7 +1984,7 @@ dependencies = [
 
 [[package]]
 name = "offpixel-install"
-version = "0.6.1"
+version = "0.7.0"
 dependencies = [
  "offpixel-json",
  "offpixel-ssap",
@@ -1992,11 +1992,11 @@ dependencies = [
 
 [[package]]
 name = "offpixel-json"
-version = "0.6.1"
+version = "0.7.0"
 
 [[package]]
 name = "offpixel-ssap"
-version = "0.6.1"
+version = "0.7.0"
 dependencies = [
  "native-tls",
  "offpixel-json",
