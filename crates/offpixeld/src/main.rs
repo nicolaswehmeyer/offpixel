@@ -140,6 +140,7 @@ fn main() {
     let l = link.clone();
     std::thread::spawn(move || watch_home_key(l));
     std::thread::spawn(home::watch_removal);
+    std::thread::spawn(home::watch_chooser);
 
     if !std::path::Path::new(OTHER_SERVICE).exists() {
         std::thread::spawn(keep_control_service);

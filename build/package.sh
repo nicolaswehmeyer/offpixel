@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds everything that runs on the TV into dist/offpixel-tv.tar.gz, and the same as an IPK for the Homebrew Channel.
+# Builds everything that runs on the TV into dist/offpixel-tv.tar.gz.
 #
 #   RELEASE_KEY  the project's minisign key; with it the package is signed for its version, and TVs accept it as an
 #                update. Needs `cargo install rsign2 --version 0.6.4`.
@@ -41,5 +41,4 @@ if [ -n "$RELEASE_KEY" ]; then
     PATH="$HOME/.cargo/bin:$PATH" rsign sign -W -s "$RELEASE_KEY" -x dist/offpixel-tv.tar.gz.minisig \
         -t "offpixel $version" dist/offpixel-tv.tar.gz
 fi
-build/ipk.py
 ls -l dist/offpixel-tv.tar.gz*

@@ -33,6 +33,24 @@ fn is_chosen(chooser: bool, choice: Option<&str>) -> bool {
     !chooser || choice.is_some_and(|c| c.trim() == crate::OUR_APP)
 }
 
+/// Take our program off LG's when Home Chooser arrives while the TV is on. At the next start the hook does not put it
+/// there in the first place.
+pub fn watch_chooser() {
+    const COVERED: [&str; 2] = [
+        "/usr/bin/com.webos.app.home",
+        "/etc/palm/webos-preload-manager-conf.json",
+    ];
+    while !has_chooser() {
+        std::thread::sleep(Duration::from_secs(3));
+    }
+    let mounts = std::fs::read_to_string("/proc/mounts").unwrap_or_default();
+    for file in COVERED {
+        if mounts.contains(&format!(" {file} ")) {
+            let _ = Command::new("umount").arg(file).status();
+        }
+    }
+}
+
 /// Somebody deleted Offpixel in LG's app list or in the Homebrew Channel. That only removes the app, so take the rest
 /// away as well, or the Home key would do nothing any more.
 pub fn watch_removal() {
