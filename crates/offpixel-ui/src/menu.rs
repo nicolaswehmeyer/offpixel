@@ -41,7 +41,9 @@ const TILE: Rect = Rect {
     w: 540.0,
     h: 540.0,
 };
-const TILE_R: f32 = 118.0;
+const TILE_CORNER: f32 = 142.0;
+/// How far lists travel when one takes the place of the other.
+const TRAVEL: f32 = 200.0;
 
 /// A label too long for its row passes by once: pause, speed in pixels per second, pause.
 const PASS: (f32, f32, f32) = (1.0, 110.0, 1.2);
@@ -50,6 +52,16 @@ const PASS: (f32, f32, f32) = (1.0, 110.0, 1.2);
 const SETTLE: Duration = Duration::from_millis(350);
 /// Ignore polled values this long after the user changed one.
 const FRESH: Duration = Duration::from_secs(6);
+
+/// The list that is on its way out.
+struct Leaving {
+    title: String,
+    rows: Vec<Row>,
+    row_focus: Vec<f32>,
+    scroll: f32,
+    /// 1 on the way into a page, -1 on the way back.
+    towards: f32,
+}
 
 struct Level {
     page: Page,
@@ -110,6 +122,7 @@ pub struct Menu {
     resting: ((usize, usize), f32),
     overflow: Cell<f32>,
     swap: Spring,
+    leaving: Option<Leaving>,
     pressed: Option<(usize, i32, f32)>,
     touched: HashMap<String, Instant>,
     pending: HashMap<String, (String, String, Instant)>,
@@ -131,6 +144,7 @@ impl Menu {
             resting: ((0, 0), 0.0),
             overflow: Cell::new(0.0),
             swap: Spring::at(1.0),
+            leaving: None,
             pressed: None,
             touched: HashMap::new(),
             pending: HashMap::new(),
@@ -151,6 +165,7 @@ impl Menu {
         self.stack.clear();
         self.push(Page::Root, 0, st);
         self.swap = Spring::at(1.0);
+        self.leaving = None;
     }
 
     pub fn close(&mut self) {
@@ -171,13 +186,12 @@ impl Menu {
 
     fn push(&mut self, page: Page, row: usize, st: &mut State) {
         st.notes.clear();
+        self.leave(1.0, st);
         self.stack.push(Level {
             page,
             row,
             scroll: Spring::default(),
         });
-        self.swap = Spring::at(0.0);
-        self.swap.to = 1.0;
         self.enter(st);
         let scroll = &mut self.level().scroll;
         scroll.x = scroll.to;
@@ -188,11 +202,23 @@ impl Menu {
         if self.stack.len() < 2 {
             return false;
         }
+        self.leave(-1.0, st);
         self.stack.pop();
-        self.swap = Spring::at(0.0);
-        self.swap.to = 1.0;
         self.enter(st);
         true
+    }
+
+    /// Keep the present list for the way out and start the change.
+    fn leave(&mut self, towards: f32, st: &State) {
+        self.leaving = self.stack.last().map(|l| Leaving {
+            title: l.page.title(st),
+            rows: std::mem::take(&mut self.rows),
+            row_focus: std::mem::take(&mut self.row_focus),
+            scroll: l.scroll.x,
+            towards,
+        });
+        self.swap = Spring::at(0.0);
+        self.swap.to = 1.0;
     }
 
     fn enter(&mut self, st: &mut State) {
@@ -361,18 +387,8 @@ impl Menu {
         }
     }
 
-    /// Where each row starts, from the top of the list.
     fn tops(&self) -> Vec<f32> {
-        let mut y = 0.0;
-        let place = |(i, row): (usize, &Row)| {
-            if !row.section.is_empty() {
-                y += if i == 0 { FIRST_HEADING } else { HEADING };
-            }
-            let top = y;
-            y += PITCH;
-            top
-        };
-        self.rows.iter().enumerate().map(place).collect()
+        tops(&self.rows)
     }
 
     fn scroll(&mut self) {
@@ -783,7 +799,12 @@ impl Menu {
         if self.stack.is_empty() || !busy && self.shown.x == 0.0 {
             return busy;
         }
-        busy |= self.swap.step(dt, 0.3);
+        busy |= self.swap.step(dt, 0.42);
+        if self.swap.x > 0.97 {
+            self.leaving = None;
+        }
+        // The new list has to arrive before a row lights up.
+        let arrived = self.leaving.is_none() || self.swap.x > 0.8;
         let row = self.level().row;
         busy |= self.level().scroll.step(dt, 0.3);
         let ease = 1.0 - (-dt / 0.045).exp();
@@ -796,7 +817,7 @@ impl Menu {
             }
         };
         for (i, v) in self.row_focus.iter_mut().enumerate() {
-            go(v, f32::from(i == row));
+            go(v, f32::from(i == row && arrived));
         }
         if let Some((.., v)) = &mut self.pressed {
             go(v, 0.0);
@@ -836,57 +857,89 @@ impl Menu {
         self.hits.clear();
         self.overflow.set(0.0);
         let full = rect(0.0, 0.0, W, H);
-        g.fill(full, rgb(0x1c1d22));
-        if let Some(b) = backdrop {
-            g.image(b, full, 1.0);
+        match backdrop {
+            Some(b) => g.image(b, full, 1.0),
+            None => {
+                g.fill(full, rgb(0x2c2d30));
+                g.fade_down(full, BLACK.a(0.25));
+            }
         }
-        g.fill(full, rgb(0x25262a).a(0.72));
-        g.fade_down(full, BLACK.a(0.2));
-
-        let title = self.page().map(|p| p.title(st)).unwrap_or_default();
+        let t = self.swap.x;
         let quiet = WHITE.a(0.3);
-        let shown = quiet.a(self.swap.x);
-        g.text(Style::Title2, W / 2.0, 92.0, Align::Center, &title, shown);
+        let title = |text: &str, alpha: f32| {
+            g.text(
+                Style::Title2,
+                W / 2.0,
+                91.0,
+                Align::Center,
+                text,
+                quiet.a(alpha),
+            );
+        };
         let right = LIST_X + LIST_W - INSET;
-        g.text(Style::Row, right, 92.0, Align::Right, clock, quiet);
+        g.text(Style::Row, right, 91.0, Align::Right, clock, quiet);
         self.draw_tile(g, st, thumbs);
 
-        let slide = 40.0 * (1.0 - self.swap.x);
-        let scroll = self.stack.last().map_or(0.0, |l| l.scroll.x);
         let mut hits = Vec::new();
-        // The clip leaves room for shadows; rows fade out towards both ends instead of being cut.
-        let fade = |cy: f32| {
-            let top = ((cy - LIST_TOP + ROW_H / 2.0) / ROW_H).clamp(0.0, 1.0);
-            let bottom = ((H + 10.0 - cy) / 90.0).clamp(0.0, 1.0);
-            top * bottom * self.swap.x
-        };
-        g.clipped(
-            rect(LIST_X - 60.0, LIST_TOP - 40.0, LIST_W + 120.0, H),
-            || {
-                for (i, top) in self.tops().into_iter().enumerate() {
-                    let r = rect(LIST_X + slide, LIST_TOP + top - scroll, LIST_W, ROW_H);
-                    if r.y > H + HEADING {
-                        break;
-                    }
-                    if r.y < LIST_TOP - PITCH {
-                        continue;
-                    }
-                    let section = &self.rows[i].section;
-                    if !section.is_empty() {
-                        let cy = r.mid() - HEADING_UP;
-                        g.faded(fade(cy), || {
-                            let title = section.to_uppercase();
-                            let ink = WHITE.a(0.42);
-                            g.text(Style::Section, r.x + INSET, cy, Align::Left, &title, ink);
-                        });
-                    }
-                    g.faded(fade(r.mid()), || self.draw_row(g, i, r, thumbs, &mut hits));
-                }
-            },
-        );
+        let towards = self.leaving.as_ref().map_or(0.0, |l| l.towards);
+        if let Some(l) = &self.leaving {
+            let alpha = 1.0 - (t * 1.5).min(1.0);
+            title(&l.title, alpha);
+            let list = (&l.rows[..], &l.row_focus[..], l.scroll);
+            self.draw_list(g, list, (-TRAVEL * t * towards, alpha), thumbs, None);
+        }
+        let name = self.page().map(|p| p.title(st)).unwrap_or_default();
+        title(&name, t);
+        let scroll = self.stack.last().map_or(0.0, |l| l.scroll.x);
+        let list = (&self.rows[..], &self.row_focus[..], scroll);
+        let place = (TRAVEL * (1.0 - t) * towards, t);
+        self.draw_list(g, list, place, thumbs, Some(&mut hits));
         self.hits.append(&mut hits);
         if let Some(k) = &mut self.keyboard {
             k.draw(g);
+        }
+    }
+
+    /// `list` is rows, their focus and how far they are scrolled; `place` how far aside they are, and their opacity. Only
+    /// the current list takes clicks.
+    fn draw_list(
+        &self,
+        g: &Gfx,
+        (rows, focus, scroll): (&[Row], &[f32], f32),
+        (aside, alpha): (f32, f32),
+        thumbs: &HashMap<String, Tex>,
+        mut hits: Option<&mut Vec<(Rect, Hit)>>,
+    ) {
+        // Rows fade out towards both ends instead of being cut.
+        let fade = |cy: f32| {
+            let top = ((cy - LIST_TOP + ROW_H / 2.0) / ROW_H).clamp(0.0, 1.0);
+            let bottom = ((H + 10.0 - cy) / 90.0).clamp(0.0, 1.0);
+            top * bottom * alpha
+        };
+        let chosen = self.stack.last().map(|l| l.row).filter(|_| hits.is_some());
+        for (i, (row, top)) in rows.iter().zip(tops(rows)).enumerate() {
+            let r = rect(LIST_X + aside, LIST_TOP + top - scroll, LIST_W, ROW_H);
+            if r.y > H + HEADING {
+                break;
+            }
+            if r.y < LIST_TOP - PITCH {
+                continue;
+            }
+            if !row.section.is_empty() {
+                let cy = r.mid() - HEADING_UP;
+                g.faded(fade(cy), || {
+                    let title = row.section.to_uppercase();
+                    let ink = WHITE.a(0.42);
+                    g.text(Style::Section, r.x + INSET, cy, Align::Left, &title, ink);
+                });
+            }
+            let f = focus.get(i).copied().unwrap_or(0.0);
+            g.faded(fade(r.mid()), || {
+                let hit = self.draw_row(g, i, row, r, (f, chosen == Some(i)), thumbs);
+                if let Some(hits) = &mut hits {
+                    hits.extend(hit);
+                }
+            });
         }
     }
 
@@ -916,8 +969,8 @@ impl Menu {
         } else if self.stack.iter().any(|l| l.page == Page::Layout) {
             draw_layout(g, Look::read(&self.chosen(st)));
         } else {
-            g.round(TILE, TILE_R, WHITE.a(0.24));
-            g.icon(icon, 200, middle, TILE.mid(), BLACK.a(0.55));
+            g.continuous(TILE, TILE_CORNER, WHITE.a(0.25));
+            g.icon(icon, 224, middle, TILE.mid(), BLACK.a(0.6));
         }
         if let Some(row) = row {
             g.paragraph(
@@ -958,13 +1011,11 @@ impl Menu {
         &self,
         g: &Gfx,
         i: usize,
+        row: &Row,
         r: Rect,
+        (f, focused): (f32, bool),
         thumbs: &HashMap<String, Tex>,
-        hits: &mut Vec<(Rect, Hit)>,
-    ) {
-        let row = &self.rows[i];
-        let f = self.row_focus.get(i).copied().unwrap_or(0.0);
-        let focused = self.stack.last().is_some_and(|l| l.row == i);
+    ) -> Vec<(Rect, Hit)> {
         let cell = r;
         let r = r.grow(REACH * f);
         let r = if self.moving && focused {
@@ -978,7 +1029,7 @@ impl Menu {
             g.round(r, radius, WHITE.a(0.1 * (1.0 - f)));
         }
         highlight(g, r, radius, f);
-        hits.push((r, Hit::Row(i)));
+        let mut hits = vec![(r, Hit::Row(i))];
 
         let ink = WHITE.mix(BLACK, f);
         let soft = WHITE.a(0.4).mix(BLACK.a(0.42), f);
@@ -1037,7 +1088,7 @@ impl Menu {
                     soft.mix(ink, f),
                 );
                 if f < 0.01 {
-                    return;
+                    return hits;
                 }
                 for (dir, cx, icon) in [(-1, minus, Icon::Minus), (1, plus, Icon::Plus)] {
                     let hit = self
@@ -1089,7 +1140,22 @@ impl Menu {
                 g.round(fill, 4.0, ink);
             }
         }
+        hits
     }
+}
+
+/// Where each row starts, from the top of the list.
+fn tops(rows: &[Row]) -> Vec<f32> {
+    let mut y = 0.0;
+    let place = |(i, row): (usize, &Row)| {
+        if !row.section.is_empty() {
+            y += if i == 0 { FIRST_HEADING } else { HEADING };
+        }
+        let top = y;
+        y += PITCH;
+        top
+    };
+    rows.iter().enumerate().map(place).collect()
 }
 
 /// The home screen in small, the way the choices on the page Layout make it look.

@@ -100,13 +100,13 @@ def bake(src, name, px, weight, tracking, out):
 
 
 def icons(path, out):
-    """24-unit SVG paths become private-use glyphs, so icons are tinted and scaled like text."""
+    """SVG paths in a box of `0 -960 960 960` become private-use glyphs, so icons are tinted and scaled like text."""
     data = json.load(open(path))
     names, glyphs, cmap = [".notdef"], {".notdef": TTGlyphPen(None).glyph()}, {}
     for i, (name, d) in enumerate(data.items()):
         pen = TTGlyphPen(None)
         # SVG paths wind the other way round once y is flipped, which is what TrueType wants.
-        parse_path(d, TransformPen(Cu2QuPen(pen, 1.0, reverse_direction=False), (100, 0, 0, -100, 0, 2400)))
+        parse_path(d, TransformPen(Cu2QuPen(pen, 1.0, reverse_direction=False), (2.5, 0, 0, -2.5, 0, 0)))
         names.append(name); glyphs[name] = pen.glyph(); cmap[0xE000 + i] = name
     fb = FontBuilder(2400, isTTF=True)
     fb.setupGlyphOrder(names); fb.setupCharacterMap(cmap); fb.setupGlyf(glyphs)

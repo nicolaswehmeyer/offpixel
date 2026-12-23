@@ -212,7 +212,7 @@ Offpixel is a private hobby project. Nobody earns money with it, there is no sup
 Please read the [disclaimer](DISCLAIMER.md) before you change your TV. Whether you may root a device you own depends on where you live.
 
 The code is under [Apache-2.0](LICENSE). You may pass on your own version, but please give it another name. The interface font is Hanken
-Grotesk and the icons are Material Icons by Google; both are free to use, see [docs/building.md](docs/building.md#fonts-and-icons).
+Grotesk and the icons are Material Symbols by Google; both are free to use, see [docs/building.md](docs/building.md#fonts-and-icons).
 Weather data comes from Open-Meteo under CC BY 4.0.
 
 LG Electronics has nothing to do with this project. LG, webOS and the names and logos of the apps belong to their owners. The logos in

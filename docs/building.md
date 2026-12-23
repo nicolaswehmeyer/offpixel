@@ -84,7 +84,8 @@ python3 build/fonts/build.py build/fonts/hanken-grotesk.ttf crates/offpixel-ui/a
 python3 build/fonts/build.py build/fonts/icons.json crates/offpixel-ui/assets/fonts
 ```
 
-The icons are [Material Icons](https://github.com/google/material-design-icons) by Google, Apache-2.0.
+The icons are [Material Symbols](https://github.com/google/material-design-icons) by Google, rounded and filled, Apache-2.0. The arrow
+at the end of a row is our own.
 
 `TILE_SHEET=<dir> cargo test -p offpixel-ui tile_sheet -- --ignored` draws tiles from raw icons, as raw RGBA. That is quicker than
 looking at a TV.

@@ -235,48 +235,40 @@ impl Image {
         self.shrink(w, h)
     }
 
-    /// A tiny, heavily blurred version; stretched over the screen it is the frosted backdrop of a panel.
+    /// The ground of the settings: this picture blurred until only its colours are left, dark and even, as the material
+    /// of tvOS does it. Small, because it is stretched over the screen.
     pub fn backdrop(&self) -> Image {
-        const W: usize = 96;
-        const H: usize = 54;
+        const W: usize = 320;
+        const H: usize = 180;
         let mut px = vec![[0f32; 3]; W * H];
         for (i, p) in px.iter_mut().enumerate() {
-            let (cx, cy) = (i % W, i / W);
-            for s in 0..36 {
-                let x = ((cx * 6 + s % 6) * self.w as usize) / (W * 6);
-                let y = ((cy * 6 + s / 6) * self.h as usize) / (H * 6);
-                let o = (y * self.w as usize + x) * 4;
-                for c in 0..3 {
-                    p[c] += self.px[o + c] as f32 / 36.0;
-                }
+            let (x, y) = (i % W * self.w as usize / W, i / W * self.h as usize / H);
+            let at = (y * self.w as usize + x) * 4;
+            for c in 0..3 {
+                p[c] = self.px[at + c] as f32;
             }
         }
         // Three box blurs come close to a Gaussian.
         for _ in 0..3 {
-            for (count, stride, step) in [(H, W, 1), (W, 1, W)] {
-                let len = W * H / count;
-                for line in 0..count {
-                    let at = |k: usize| line * stride + k * step;
-                    let row: Vec<[f32; 3]> = (0..len).map(|k| px[at(k)]).collect();
-                    for k in 0..len {
-                        let mut sum = [0f32; 3];
-                        for d in 0..11 {
-                            let q = row[(k + d).saturating_sub(5).min(len - 1)];
-                            (0..3).for_each(|c| sum[c] += q[c] / 11.0);
-                        }
-                        px[at(k)] = sum;
-                    }
-                }
-            }
+            blur(&mut px, H, W, 1, 36);
+            blur(&mut px, W, 1, W, 24);
         }
-        let px = px
-            .iter()
-            .flat_map(|p| [p[0] as u8, p[1] as u8, p[2] as u8, 255])
-            .collect();
+        let mut out = Vec::with_capacity(W * H * 4);
+        for (i, p) in px.iter().enumerate() {
+            let grey = (p[0] + p[1] + p[2]) / 3.0;
+            let depth = 1.0 - 0.16 * (i / W) as f32 / H as f32;
+            // So dark and wide, single steps of brightness would show as bands.
+            let noise = ((i as f32 * 12.9898).sin() * 43758.547).fract();
+            for v in p {
+                let vivid = grey + (v - grey) * 1.7;
+                out.push(((26.0 + vivid * 0.15) * depth + noise).clamp(0.0, 255.0) as u8);
+            }
+            out.push(255);
+        }
         Image {
             w: W as i32,
             h: H as i32,
-            px,
+            px: out,
         }
     }
 
@@ -405,6 +397,27 @@ impl Image {
     }
 }
 
+/// Average over `reach` pixels to both sides along `count` lines, which lie `stride` apart; `step` leads to the next pixel
+/// of a line.
+fn blur(px: &mut [[f32; 3]], count: usize, stride: usize, step: usize, reach: usize) {
+    let len = px.len() / count;
+    let width = (2 * reach + 1) as f32;
+    let mut row = vec![[0f32; 3]; len];
+    for line in 0..count {
+        let at = |k: usize| line * stride + k * step;
+        (0..len).for_each(|k| row[k] = px[at(k)]);
+        let pixel = |k: isize| row[k.clamp(0, len as isize - 1) as usize];
+        let reach = reach as isize;
+        let mut sum = [0f32; 3];
+        (-reach..=reach).for_each(|k| (0..3).for_each(|c| sum[c] += pixel(k)[c]));
+        for k in 0..len {
+            px[at(k)] = sum.map(|v| v / width);
+            let (new, old) = (pixel(k as isize + reach + 1), pixel(k as isize - reach));
+            (0..3).for_each(|c| sum[c] += new[c] - old[c]);
+        }
+    }
+}
+
 /// Signed distance to a rounded rectangle centred on the origin with half extents `hw`, `hh`.
 fn round_distance(x: f32, y: f32, hw: f32, hh: f32, r: f32) -> f32 {
     let (qx, qy) = (x.abs() - hw + r, y.abs() - hh + r);
@@ -414,6 +427,8 @@ fn round_distance(x: f32, y: f32, hw: f32, hh: f32, r: f32) -> f32 {
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum Shape {
     Fill,
+    /// Corners that begin gently instead of with a circle, as Apple draws them.
+    Continuous,
     /// Hairline just inside the edge, lit from above.
     Rim,
     /// Gaussian-like falloff over this many pixels.
@@ -627,6 +642,11 @@ impl Gfx {
     /// Rounded rectangle.
     pub fn round(&self, r: Rect, radius: f32, c: Color) {
         self.nine(Shape::Fill, r, radius, c);
+    }
+
+    /// The same with continuous corners, which take up `corner` pixels of each side.
+    pub fn continuous(&self, r: Rect, corner: f32, c: Color) {
+        self.nine(Shape::Continuous, r, corner, c);
     }
 
     /// The faint lit edge of a glass panel.
@@ -876,6 +896,11 @@ fn bake_shape(r: Ptr, shape: Shape, radius: f32, margin: f32) -> Tex {
         let d = round_distance(dx, dy, half, half, radius);
         match shape {
             Shape::Fill => (0.5 - d).clamp(0.0, 1.0),
+            Shape::Continuous => {
+                let side = |v: f32| ((v.abs() - half + radius) / radius).max(0.0).powf(2.9);
+                let d = ((side(dx) + side(dy)).powf(1.0 / 2.9) - 1.0) * radius;
+                (0.5 - d).clamp(0.0, 1.0)
+            }
             Shape::Rim => {
                 let line = (0.5 - d).clamp(0.0, 1.0) * (d + 2.0).clamp(0.0, 1.0);
                 line * (0.55 - 0.45 * dy / half).clamp(0.0, 1.0)
@@ -1034,18 +1059,20 @@ mod tests {
     }
 
     #[test]
-    fn backdrop_keeps_a_flat_colour_flat() {
-        let img = Image {
-            w: 192,
-            h: 108,
-            px: vec![120; 192 * 108 * 4],
-        }
-        .backdrop();
-        assert_eq!((img.w, img.h), (96, 54));
-        assert!(img
-            .px
+    fn the_backdrop_is_dark_and_keeps_the_colour() {
+        let of = |colour: [u8; 4]| {
+            let px = colour.repeat(192 * 108);
+            Image { w: 192, h: 108, px }.backdrop()
+        };
+        let white = of([255, 255, 255, 255]);
+        assert!(white.px.chunks(4).all(|p| p[0] < 70 && p[3] == 255));
+        let blue = of([20, 40, 200, 255]);
+        assert!(blue.px.chunks(4).all(|p| p[2] > p[0] + 20));
+        let row = |y: usize| &blue.px[y * 320 * 4..(y + 1) * 320 * 4];
+        let (low, high) = row(5)
             .chunks(4)
-            .all(|p| (118..=121).contains(&p[0]) && p[3] == 255));
+            .fold((255, 0), |(l, h), p| (p[2].min(l), p[2].max(h)));
+        assert!(high - low <= 2, "one flat colour stays flat");
     }
 
     #[test]
