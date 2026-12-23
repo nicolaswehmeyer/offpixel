@@ -32,7 +32,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 const SOCKET: &str = "/tmp/offpixel.sock";
-/// Where the Home key arrives, see [`home_key`].
+/// Where the Home key arrives, see [`home_key`], and where other programs on the TV ask for a camera.
 const HOME_SOCKET: &str = "/tmp/offpixel-home.sock";
 /// The control service, loopback only.
 const CONTROL_PORT: u16 = 9123;
@@ -200,12 +200,27 @@ fn watch_home_key(link: Link) {
     let Ok(socket) = UnixDatagram::bind(HOME_SOCKET) else {
         return;
     };
-    let mut word = [0; 16];
-    while socket.recv(&mut word).is_ok() {
-        link.send("home");
-        let link = link.clone();
-        std::thread::spawn(move || bring_up(&link));
+    let mut buf = [0; 80];
+    while let Ok(n) = socket.recv(&mut buf) {
+        let Some(line) = request(&buf[..n]) else {
+            continue;
+        };
+        link.send(line);
+        if line != CLOSE_CAMERA {
+            let link = link.clone();
+            std::thread::spawn(move || bring_up(&link));
+        }
     }
+}
+
+const CLOSE_CAMERA: &str = "camera";
+
+/// What may be asked for: `home`, `camera <id>` to show a camera in full, `camera` to close it again.
+fn request(said: &[u8]) -> Option<&str> {
+    let line = std::str::from_utf8(said).ok()?.trim();
+    let id = line.strip_prefix("camera ");
+    let known = matches!(line, "home" | CLOSE_CAMERA) || id.is_some_and(|id| !id.trim().is_empty());
+    (known && !line.contains(char::is_control)).then_some(line)
 }
 
 /// See to it that Offpixel gets to the front. A running UI comes forward by itself; launching would restart
@@ -380,7 +395,17 @@ fn is_valid_app_id(id: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_nothing, is_preload, is_valid_app_id, launch_request};
+    use super::{is_nothing, is_preload, is_valid_app_id, launch_request, request};
+
+    #[test]
+    fn only_known_requests_reach_the_ui() {
+        assert_eq!(request(b"home"), Some("home"));
+        assert_eq!(request(b"camera door\n"), Some("camera door"));
+        assert_eq!(request(b"camera "), Some("camera"));
+        assert_eq!(request(b"camera a\nfg x"), None);
+        assert_eq!(request(b"video stop"), None);
+        assert_eq!(request(b"\xff"), None);
+    }
 
     #[test]
     fn only_people_bring_the_home_screen_forward() {

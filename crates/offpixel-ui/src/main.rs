@@ -140,6 +140,8 @@ struct App {
     /// We have been in front since we were started.
     arrived: bool,
     raise: bool,
+    /// A camera asked for from outside while another app was in front: shown once we have the screen.
+    wanted_camera: Option<(String, Instant)>,
     awake: bool,
     saver: bool,
     saver_mix: Spring,
@@ -312,6 +314,7 @@ impl App {
             focused: false,
             arrived: false,
             raise: false,
+            wanted_camera: None,
             awake: true,
             saver: false,
             saver_mix: Spring::default(),
@@ -657,6 +660,23 @@ impl App {
                 }
                 self.raise = !self.focused;
             }
+            "camera" if rest.is_empty() => {
+                self.wanted_camera = None;
+                self.close_camera();
+                self.dirty = true;
+            }
+            "camera" if !self.focused => {
+                self.wanted_camera = Some((rest.into(), Instant::now()));
+                self.raise = true;
+            }
+            "camera" => {
+                if self.camera.as_ref().map_or(true, |c| c.id != rest) {
+                    self.leave_overlays();
+                    self.open_camera(rest.into());
+                }
+                self.last_input = Instant::now();
+                self.dirty = true;
+            }
             "fg" => {
                 let front = rest == APP_ID;
                 let away = !matches!(rest, "" | "com.webos.app.home") && !front;
@@ -674,6 +694,13 @@ impl App {
                 // started while an app is in front has to draw until it has arrived, or it never would.
                 self.focused = front;
                 self.arrived |= front;
+                if front {
+                    if let Some((id, asked)) = self.wanted_camera.take() {
+                        if asked.elapsed() < Duration::from_secs(10) {
+                            self.open_camera(id);
+                        }
+                    }
+                }
                 self.front = !self.arrived || !away;
                 // Come forward ourselves; a launch would restart us.
                 self.raise |= rest == "com.webos.app.home";

@@ -33,6 +33,8 @@ When the app is deleted, nobody tells us. The daemon looks for `appinfo.json` on
 - **Home key.** webOS runs "its" home, which is now our binary. Called under that name it sends one datagram
   to `/tmp/offpixel-home.sock` and exits. The daemon tells the UI, the UI raises its own window. If the UI is
   gone, or not in front within 1.2 s, the daemon launches it. Inside Offpixel the key closes whatever is open.
+- **Cameras from outside.** Root programs on the TV can send `camera <id>` to the same socket to show a camera in full,
+  and `camera` to close it. If another app is in front, Offpixel comes forward first.
 - **Preloading.** webOS also starts its home in the background every few seconds, to have it ready. Those calls carry
   `"reason": "preload"` and are ignored; the hook also takes the home app off LG's preload list. Otherwise Offpixel would
   come forward over the app somebody is using.
