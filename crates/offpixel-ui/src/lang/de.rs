@@ -236,7 +236,7 @@ pub const TABLE: super::Table = &[
     ("Open LG Network Settings", "LG-Netzwerkeinstellungen öffnen"),
     ("Open LG Settings", "LG-Einstellungen öffnen"),
     ("Optical Out Device", "Optical Out-Gerät"),
-    ("Over 1, 5 and 15 minutes. Values around 13 are normal on this TV, even when idle.", "Über 1, 5 und 15 Minuten. Werte um 13 sind bei diesem Fernseher normal, auch im Leerlauf."),
+    ("Over 1, 5 and 15 minutes. LG's software keeps it above 10 even when the TV is idle.", "Über 1, 5 und 15 Minuten. Durch LGs Software liegt sie auch im Leerlauf über 10."),
     ("Panel Brightness", "Panel-Helligkeit"),
     ("Partly Cloudy", "Teilweise bewölkt"),
     ("Password", "Passwort"),

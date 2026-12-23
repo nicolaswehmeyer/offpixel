@@ -11,6 +11,7 @@
 
 - Docker, for the home screen. It needs an old C library that matches the TV's.
 - `cargo install tauri-cli`, for the Mac app.
+- `ares-package` from [ares-cli-rs](https://github.com/webosbrew/ares-cli-rs), for the IPK.
 
 Nothing has to be copied from a TV. The home screen uses the SDL2 that is part of webOS; for linking, `build/cross-gl.sh`
 makes empty libraries with the same names.
@@ -21,6 +22,7 @@ makes empty libraries with the same names.
 cargo test                  # runs on the computer, needs no TV
 build/package.sh            # dist/offpixel-tv.tar.gz, everything for the TV
 build/app.sh                # dist/Offpixel.dmg, contains the package above
+build/ipk.sh                # the package above as an IPK for the Homebrew Channel, and its manifest
 ```
 
 `build/app.sh` signs for this computer only. To pass the app on, set `SIGN_AS` and `NOTARY_PROFILE`; the script explains them.
@@ -31,8 +33,13 @@ build/app.sh                # dist/Offpixel.dmg, contains the package above
 tools/set-version.sh 0.3.0
 RELEASE_KEY=... build/package.sh
 SIGN_AS="Developer ID Application: ..." NOTARY_PROFILE=... build/app.sh
-gh release create v0.3.0 dist/Offpixel.dmg dist/offpixel-tv.tar.gz dist/offpixel-tv.tar.gz.minisig
+build/ipk.sh
+gh release create v0.3.0 dist/Offpixel.dmg dist/offpixel-tv.tar.gz dist/offpixel-tv.tar.gz.minisig \
+    dist/*.ipk dist/*.manifest.json dist/icon.png
 ```
+
+The store of the Homebrew Channel reads the manifest from the latest release, so it needs all three of the last ones every time.
+`webosbrew-ipk-verify` from [dev-toolbox-cli](https://github.com/webosbrew/dev-toolbox-cli) runs the store's own check.
 
 A TV fetches `offpixel-tv.tar.gz` and its `.minisig` when somebody presses **Check for Updates**. It accepts them only if
 they were signed with the key whose public half is in `crates/offpixeld/src/update.rs`, for exactly the version of the

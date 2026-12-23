@@ -49,7 +49,7 @@ impl Ssh {
             quoted(&self.dir.join("known_hosts"))
         );
         let mut c = Command::new("/usr/bin/ssh");
-        // The user's own ssh settings are none of our business and could get in the way.
+        // The user's own ssh settings could get in the way.
         c.args(["-F", "none", "-o", "StrictHostKeyChecking=accept-new"])
             .args(["-o", &known, "-o", "ConnectTimeout=6"])
             .args(["-o", "ServerAliveInterval=5", "-o", "LogLevel=ERROR"]);

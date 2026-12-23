@@ -1,8 +1,8 @@
 //! Whether the Home key is ours, and what happens when it is not.
 //!
 //! On webOS 6 to 9 the boot hook puts us in the place of LG's home app. Home Chooser, a homebrew app of its own, does
-//! the same job on webOS 4 to 12 and lets the user pick a launcher. Whoever has it decides there; two programs fighting
-//! over the key would help nobody.
+//! the same job on webOS 4 to 12 and lets the user pick a launcher. If it is installed, we leave the
+//! key alone.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -33,8 +33,8 @@ fn is_chosen(chooser: bool, choice: Option<&str>) -> bool {
     !chooser || choice.is_some_and(|c| c.trim() == crate::OUR_APP)
 }
 
-/// Take our program off LG's when Home Chooser arrives while the TV is on. At the next start the hook does not put it
-/// there in the first place.
+/// Remove our bind mounts when Home Chooser is installed while the TV is on. After a restart the boot hook leaves them
+/// out by itself.
 pub fn watch_chooser() {
     const COVERED: [&str; 2] = [
         "/usr/bin/com.webos.app.home",
@@ -51,8 +51,8 @@ pub fn watch_chooser() {
     }
 }
 
-/// Somebody deleted Offpixel in LG's app list or in the Homebrew Channel. That only removes the app, so take the rest
-/// away as well, or the Home key would do nothing any more.
+/// Deleting Offpixel in LG's app list or in the Homebrew Channel only removes the app. Clean up the rest, or the Home
+/// key stops working.
 pub fn watch_removal() {
     let mut gone = 0;
     while gone < GONE_FOR {

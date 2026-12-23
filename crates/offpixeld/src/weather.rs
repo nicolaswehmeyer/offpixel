@@ -1,5 +1,5 @@
 //! The weather for the widget on the home screen, from open-meteo.com. Asked for only while the user has the widget
-//! on. No account, no key. The place is one the user has chosen, or the city their internet address belongs to, which
+//! on; the service needs no account. The place is one the user has chosen, or the city their internet address belongs to, which
 //! geojs.io knows.
 
 use crate::Link;

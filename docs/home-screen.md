@@ -9,6 +9,23 @@ LG's home, `com.webos.app.home`, is a **native program**: `"type": "native"`, ma
 (`offpixeld`) by a bind mount. Nothing on the system partition changes; without the hook the next boot
 has LG's home back.
 
+webOS uses this program as its home on versions 6 to 9, so the hook does nothing on others. There, and for everybody who prefers it,
+[Home Chooser](https://github.com/webosbrew/home-chooser) gives us the key: `appinfo.json` declares the category `home`, and the user
+picks Offpixel. If Home Chooser is installed, the hook stays out of its way and the daemon reads the choice from
+`/var/lib/webosbrew/homechooser/home`. When the choice is LG's home, Offpixel no longer comes up by itself. One thing works less
+well this way: Home does not close our settings, because webOS does not start the home app again when it is in front already.
+
+## Installed as an app
+
+The IPK holds the app and, in `system/`, everything that needs root. On its first start the app finds no daemon and offers to set
+itself up. It then asks the Homebrew Channel to run `system/install.sh --setup` as root.
+
+An update from the Homebrew Channel only replaces the app. The daemon names its version first when the home screen connects; if it
+differs, the home screen runs the setup again.
+
+When the app is deleted, nobody tells us. The daemon looks for `appinfo.json` once a second, and after a minute without it runs
+`uninstall.sh --now`. If the TV was off meanwhile, the boot hook does the same.
+
 ## Who does what
 
 - **Power-on.** webOS starts what it always starts. The hooks run at about 40 s; the daemon sees an empty

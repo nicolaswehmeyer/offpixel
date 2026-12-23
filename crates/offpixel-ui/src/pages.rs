@@ -883,7 +883,7 @@ impl Page {
                     meter("Web Apps".into(), 100.0 * n("wamMB") / total.max(1.0), format!("{:.0} MB", n("wamMB")), grade(n("wamMB"), 600.0, 900.0)).hint("Memory used by all web-based apps."),
                     open("Processes", Page::Processes).section("Load").hint("CPU and memory usage by process."),
                     info("Running Processes", Some(fill("{} of {}", &[&n("procsRunning").to_string(), &n("procsTotal").to_string()]))).hint("Processes using the CPU right now."),
-                    info("Load Average", Some(load)).hint("Over 1, 5 and 15 minutes. Values around 13 are normal on this TV, even when idle."),
+                    info("Load Average", Some(load)).hint("Over 1, 5 and 15 minutes. LG's software keeps it above 10 even when the TV is idle."),
                     info("Uptime", Some(format!("{} h", n("uptimeHours")))),
                 ]
             }

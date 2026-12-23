@@ -302,7 +302,7 @@ impl Installer<'_> {
             "mkdir -p /var/lib/webosbrew/sshd; netstat -tln | grep -q ':22 ' || \
              /media/developer/apps/usr/palm/services/org.webosbrew.hbchannel.service/bin/dropbear -R",
         )?;
-        // Only once the new door works is the old one closed.
+        // Close telnet only after SSH works.
         if !wait_for(Duration::from_secs(40), || ssh.run("true").is_ok()) {
             return Err("SSH did not start on the TV.".into());
         }
@@ -457,7 +457,7 @@ mod tests {
         all(&["4.9.7", "3.4"], Support::TooOld);
     }
 
-    /// Whatever we do not know has to stay possible.
+    /// Unknown versions may be tried.
     #[test]
     fn only_old_tvs_are_turned_away() {
         for major in 5..40 {

@@ -158,7 +158,7 @@ struct App {
 }
 
 /// The way into an app: its tile glides to the middle while everything else goes dark, and its logo rests
-/// there until the app has drawn its first frame. No spinner, no loading screen.
+/// there until the app has drawn its first frame. It replaces webOS's spinner.
 struct Opening {
     /// Where the tile takes off; without one the screen just goes dark.
     from: Option<Rect>,
@@ -1008,7 +1008,7 @@ impl App {
             self.serve(request);
         }
         self.follow_weather();
-        // Short gaps, as after waking up, are nobody's business.
+        // Short gaps are normal, for example after waking up.
         let offline = self
             .offline_since
             .is_some_and(|t| t.elapsed() > OFFLINE_AFTER);

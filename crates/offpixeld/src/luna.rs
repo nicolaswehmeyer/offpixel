@@ -1,4 +1,4 @@
-//! Thin wrapper around the TV's own `luna-send` (root-only), the one door to webOS services.
+//! Thin wrapper around the TV's own `luna-send` (root only), which reaches every webOS service.
 
 use std::io::{BufRead, BufReader};
 use std::process::{Child, Command, Stdio};

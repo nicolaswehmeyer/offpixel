@@ -1,7 +1,6 @@
 //! Whether the internet can be reached. webOS knows when the Wi-Fi is gone, but takes minutes to notice that only the
 //! line behind the router is dead. So while the home screen is in front, the DNS server of this network is asked for a
-//! name nobody has: if it can say that there is no such name, it has reached the rest of the world. Nobody outside learns
-//! more than that somebody mistyped a name.
+//! name that does not exist. If it can say so, it has reached the internet.
 
 use crate::{luna, Link, OUR_APP};
 use std::net::{IpAddr, SocketAddr, UdpSocket};

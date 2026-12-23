@@ -56,6 +56,7 @@ TPC and GSR (panel protection) stay on. The "maximum" profile only uses user set
 in SDR, HDR backlight and contrast at 100, dynamic tone mapping on.
 
 ## Settings layout
-Measured from tvOS Settings: centred title, one 570 pt tile with the description below it at the left, one
-list at x 1014, 810 wide, pitch 84, the focused row reaching 14 out on each side. Type sizes and tracking are
-the HIG's tvOS tables, baked into the fonts by `build/fonts/build.py`.
+Measured in the tvOS 27.3 simulator at 1920 x 1080: rows of 780 x 66 at x 1060, 80 apart, with half circles at the ends; the focused
+row reaches 4 further on each side. Headings between groups take the place of a row. The tile at the left is 540 wide. Labels are
+38 px medium, the title is 57 px bold. Tracking is that of the HIG's tvOS tables, baked into the fonts by
+`build/fonts/build.py`.

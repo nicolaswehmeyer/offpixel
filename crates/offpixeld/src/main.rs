@@ -156,8 +156,7 @@ fn main() {
     }
 }
 
-/// webOS also starts its home in the background, to have it ready. Nobody has pressed anything then, and coming
-/// forward would push aside the app somebody is using.
+/// webOS also starts its home in the background, to have it ready. Coming forward then would cover the app in use.
 fn is_preload(launch: &str) -> bool {
     let Ok(launch) = offpixel_json::parse(launch) else {
         return false;
@@ -187,8 +186,8 @@ fn keep_control_service() {
 }
 
 /// The boot hook puts this very program in the place of LG's native home app, `/usr/bin/com.webos.app.home`.
-/// webOS then runs it for every press of the Home key. All it has to do is pass the word on and leave: no
-/// second home screen, no window, no memory.
+/// webOS then runs it for every press of the Home key. It tells the daemon and exits, without
+/// opening a window.
 fn home_key() {
     let told = UnixDatagram::unbound().and_then(|s| s.send_to(b"home", HOME_SOCKET));
     if told.is_err() {
@@ -308,8 +307,7 @@ fn watch_foreground(link: Link, player: Player) {
     )
 }
 
-/// Nothing in front, or something of LG's home: Offpixel belongs there. This is what starts it after power-on,
-/// and the safety net for whatever may go wrong later.
+/// Start Offpixel when nothing or LG's home is in front: after power-on, and whenever an app leaves the screen empty.
 fn watch_nothing(link: Link) {
     // We come up late in the boot, after webOS had its chance: hardly any reason to wait then.
     let mut empty = 4;

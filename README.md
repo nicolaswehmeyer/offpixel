@@ -19,8 +19,8 @@
 An LG OLED has a wonderful panel and a home screen full of promotions. Offpixel replaces that home screen. You turn the TV on
 and see your apps.
 
-It is a small native program and not a web page like most TV launchers. It draws with OpenGL ES, leaves video to the TV's own
-4K decoder, and does nothing at all while nothing on the screen moves.
+Offpixel is a native program of about one megabyte. It draws with OpenGL ES, leaves video to the TV's own 4K decoder, and stops
+drawing when nothing on the screen moves.
 
 | On the same TV | LG's home screen | Offpixel |
 |---|---|---|
@@ -81,6 +81,10 @@ if the TV refuses, nothing on it has changed.
 
 ## Install
 
+There are two ways. If your TV is not rooted yet, or you do not know, take the first.
+
+### With a Mac
+
 You need a Mac with macOS 12 or newer in the same network as the TV.
 
 1. Download **Offpixel.dmg** from the [latest release](../../releases/latest) and drag the app to Applications.
@@ -94,10 +98,23 @@ After a few minutes the TV starts with Offpixel. If you prefer a terminal, there
 
 To go back, open the app and choose **Remove from TV**. The TV restarts with LG's home screen, as it was before.
 
+### On a rooted TV, without a computer
+
+Offpixel is also an app for the [Homebrew Channel](https://github.com/webosbrew/webos-homebrew-channel). It is not in its store yet. Until
+then, install the `.ipk` from the [latest release](../../releases/latest) with
+[webOS Dev Manager](https://github.com/webosbrew/dev-manager-desktop).
+
+Open Offpixel on the TV and press **Set Up**. On webOS 6 to 9 the Home key then opens it. On other versions install
+[Home Chooser](https://github.com/webosbrew/home-chooser) from the Homebrew Channel and choose Offpixel there. If you already use Home
+Chooser, Offpixel leaves the Home key to it on every version.
+
+Delete the app to go back. Within a minute the rest is gone too, and the Home key opens LG's home screen.
+
 ### Before you start
 
 - Do this with your own TV only. It may cost you the warranty.
-- LG's updates would remove Offpixel, so the installer blocks them unless you say otherwise. You then miss LG's security fixes too.
+- LG's updates would remove Offpixel, so the Mac app blocks them unless you say otherwise. Without it, switch them off under Settings,
+  Homebrew. You then miss LG's security fixes too.
   Keep the TV in a network you trust.
 - Never install LG's Developer Mode app on a rooted TV. It can delete everything Offpixel needs at the next start.
 - LG's system partition is never written to, and the test TV has survived a lot. Still, nobody can promise that yours will.
@@ -117,7 +134,7 @@ If your TV is rooted already, the first half is skipped.
 
 On the TV, Offpixel lives where homebrew belongs, in `/media/developer/apps` and `/var/lib/webosbrew`. Each time the TV starts, it
 covers LG's home program with its own, in memory only. Take the hook away and LG's home screen is back.
-[docs/home-screen.md](docs/home-screen.md) explains this in detail, including what did not work.
+[docs/home-screen.md](docs/home-screen.md) has the details, including what did not work.
 
 ### What it downloads
 

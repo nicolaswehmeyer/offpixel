@@ -1,5 +1,5 @@
-//! Finding LG TVs on the local network. SSDP is the polite way, but routers and access points often swallow
-//! multicast, so the computer's own subnets are searched for LG's control port as well.
+//! Finding LG TVs on the local network. Routers and access points often swallow the multicast that SSDP
+//! needs, so the computer's own subnets are searched for LG's control port as well.
 
 use std::collections::BTreeSet;
 use std::io::{self, Read, Write};
