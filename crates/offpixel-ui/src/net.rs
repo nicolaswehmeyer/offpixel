@@ -116,8 +116,10 @@ impl Net {
         });
     }
 
+    /// Only looks for the socket. The daemon talks to the last one who connected, so trying it out here could cut off our
+    /// real connection.
     pub fn has_daemon() -> bool {
-        UnixStream::connect(DAEMON).is_ok()
+        std::path::Path::new(DAEMON).exists()
     }
 
     /// Run our `install.sh` as root. The Homebrew Channel does that for homebrew apps; an app itself has no rights.

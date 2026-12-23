@@ -20,6 +20,8 @@ case "$1" in
     --now)
         umount /usr/bin/com.webos.app.home 2>/dev/null
         umount /etc/palm/webos-preload-manager-conf.json 2>/dev/null && systemctl restart preload-manager
-        for p in $(pidof offpixel-ui) $(pidof offpixeld); do kill -9 "$p"; done ;;
+        for p in $(pidof offpixel-ui) $(pidof offpixeld); do kill -9 "$p"; done
+        # Without the socket a new installation knows that it has to set itself up.
+        rm -f /tmp/offpixel.sock /tmp/offpixel-home.sock ;;
 esac
 exit 0

@@ -757,6 +757,8 @@ impl App {
                 // A restarted daemon knows nothing of our clip.
                 self.wall.allow(false);
                 self.regain();
+                // Whatever was asked before went nowhere.
+                self.weather_question.clear();
             }
             _ => {}
         }
