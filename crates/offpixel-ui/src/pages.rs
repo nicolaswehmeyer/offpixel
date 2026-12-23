@@ -831,7 +831,8 @@ impl Page {
                     }.into())),
                     info("Internet", loaded.then(|| if yes(&["internet"]) { "Connected" } else { "Not Connected" }.into())),
                     info("IP Address", n(&["wifi", "ip"]).or_else(|| n(&["wired", "ip"]))),
-                    info("Gateway / DNS", Some(format!("{} / {}", n(&["wifi", "gateway"]).unwrap_or("–".into()), n(&["wifi", "dns"]).unwrap_or("–".into())))),
+                    info("Gateway", n(&["wifi", "gateway"])),
+                    info("DNS", n(&["wifi", "dns"])),
                     info("IP Assignment", n(&["wifi", "method"]).map(|m| if m == "dhcp" { "DHCP".into() } else { m })),
                 ]
             }

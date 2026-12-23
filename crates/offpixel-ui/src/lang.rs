@@ -102,7 +102,7 @@ mod tests {
     fn every_page_is_translated() {
         // The same in German, or a name.
         const SAME: &str =
-            "Name Apps System Homebrew Gamma CPU Internet Firmware Offpixel Gateway eARC \
+            "Name Apps System Homebrew Gamma CPU DNS Internet Firmware Offpixel Gateway eARC \
             Real Motion FILMMAKER AI Super LG Quick Live Status Videos \
             AirPlay Apple Screen Layout Celsius Fahrenheit Widgets Ethernet";
         let st = crate::pages::State::default();
