@@ -25,6 +25,8 @@ pub enum Msg {
     Event(Value),
     /// One line from the daemon.
     Daemon(String),
+    /// What the setup said, or why the Homebrew Channel did not run it.
+    Setup(Result<String, String>),
     Picture(String, Option<Image>),
     /// The clip catalogue, and whether it came from the network.
     Catalog(Value, bool),
@@ -114,6 +116,24 @@ impl Net {
         });
     }
 
+    pub fn has_daemon() -> bool {
+        UnixStream::connect(DAEMON).is_ok()
+    }
+
+    /// Run our `install.sh` as root. The Homebrew Channel does that for homebrew apps; an app itself has no rights.
+    pub fn setup(&self, script: &std::path::Path) {
+        let command = format!("sh '{}' --setup 2>&1", script.display());
+        let request = format!("{{\"command\":{}}}", quote(&command));
+        let net = self.clone();
+        std::thread::spawn(move || {
+            let out = std::process::Command::new("/usr/bin/luna-send-pub")
+                .args(["-n", "1", "-w", "60000"])
+                .args(["luna://org.webosbrew.hbchannel.service/exec", &request])
+                .output();
+            net.post(Msg::Setup(setup_reply(out)));
+        });
+    }
+
     pub fn daemon(&self, line: &str) {
         if let Some(s) = &mut *self.daemon.lock().unwrap() {
             let _ = writeln!(s, "{line}");
@@ -196,6 +216,26 @@ impl Net {
 fn service(path: &str, body: Option<&str>, timeout: u64) -> Option<Value> {
     let reply = http(SERVICE, path, body, timeout)?;
     offpixel_json::parse(std::str::from_utf8(&reply).ok()?).ok()
+}
+
+/// The Homebrew Channel answers with what the command printed, also when it failed.
+fn setup_reply(out: std::io::Result<std::process::Output>) -> Result<String, String> {
+    let out = out.map_err(|e| e.to_string())?;
+    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+    let Ok(reply) = offpixel_json::parse(text.trim()) else {
+        return Err(text);
+    };
+    let field = |k: &str| {
+        reply
+            .get(k)
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+    };
+    match (field("stdoutString"), field("errorText")) {
+        (Some(said), _) => Ok(said.into()),
+        (None, Some(why)) => Err(why.into()),
+        _ => Err(text),
+    }
 }
 
 /// The icon of an app. webOS keeps us out of other apps' folders; the service is allowed in.

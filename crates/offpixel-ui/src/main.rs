@@ -17,6 +17,7 @@ mod menu;
 mod net;
 mod pages;
 mod sdl;
+mod setup;
 mod wall;
 mod widgets;
 
@@ -31,6 +32,7 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 pub const APP_ID: &str = "org.webosbrew.offpixel";
+const HOMEBREW_CHANNEL: &str = "org.webosbrew.hbchannel";
 
 /// A tile on its way into an app ends at the size of its artwork, so it stays perfectly sharp.
 const OPEN_W: f32 = 500.0;
@@ -102,6 +104,12 @@ fn decode(ev: &[u8; 64]) -> Option<Input> {
 }
 
 struct App {
+    /// The folder of the app.
+    dir: String,
+    /// Only on the first start after an installation on the TV.
+    setup: Option<setup::Setup>,
+    /// The version of the daemon has been looked at.
+    greeted: bool,
     base: String,
     /// Videos and stills for the background.
     wallpapers: String,
@@ -271,16 +279,20 @@ impl App {
             net.need(path);
         }
         let now = Instant::now();
+        let setup = setup::Setup::needed(dir, &net);
         let mut app = App {
+            dir: dir.into(),
+            greeted: false,
             wall: wall::Wall::new(net.clone(), &format!("{dir}/wallpapers"), &gfx.window),
             home: home::Home::new(net.clone()),
             menu: menu::Menu::new(net.clone()),
-            start: Some(Start {
+            start: setup.is_none().then(|| Start {
                 since: now,
                 logo: start_logo != "off",
                 leave: None,
                 warmed: false,
             }),
+            setup,
             base,
             cache,
             apps: Vec::new(),
@@ -377,6 +389,20 @@ impl App {
     fn input(&mut self, input: Input) {
         self.last_input = Instant::now();
         self.dirty = true;
+        if let Some(setup) = &mut self.setup {
+            let next = match input {
+                Input::Down(key, false) => setup.key(key),
+                Input::Pointer(x, y, click) => setup.pointer(x, y, click),
+                _ => setup::Next::Stay,
+            };
+            match next {
+                setup::Next::Stay => {}
+                setup::Next::Leave => std::process::exit(0),
+                setup::Next::Store => self.serve(Some(Request::Launch(HOMEBREW_CHANNEL.into()))),
+            }
+            self.end_setup();
+            return;
+        }
         if self.saver {
             let wake = match input {
                 Input::Down(_, repeat) => !repeat,
@@ -434,6 +460,10 @@ impl App {
         };
         self.serve(request);
         self.apply_prefs();
+    }
+
+    fn end_setup(&mut self) {
+        self.setup.take_if(|s| s.is_done());
     }
 
     fn wants_hold(&self) -> bool {
@@ -533,6 +563,13 @@ impl App {
                     gfx.raise();
                 }
             }
+            Msg::Setup(said) => {
+                if let Some(setup) = &mut self.setup {
+                    setup.result(&said);
+                    self.end_setup();
+                }
+                self.dirty = true;
+            }
             Msg::Picture(key, img) => {
                 match key.split_once(':') {
                     Some(("still", id)) => {
@@ -605,6 +642,12 @@ impl App {
 
     fn daemon(&mut self, line: &str) {
         let (what, rest) = line.split_once(' ').unwrap_or((line, ""));
+        if what != "connected" && !std::mem::replace(&mut self.greeted, true) {
+            // The version comes first; a daemon older than 0.9.0 does not say it.
+            if (what, rest) != ("version", env!("CARGO_PKG_VERSION")) {
+                setup::renew(&self.dir, &self.net);
+            }
+        }
         match what {
             "home" => {
                 if self.focused {
@@ -975,7 +1018,7 @@ impl App {
         }
         let minutes: f32 = self.st.pref("saverMinutes", "5").parse().unwrap_or(5.0);
         let idle = self.last_input.elapsed().as_secs_f32() >= minutes * 60.0;
-        if idle && self.front && self.awake && self.st.flag("saver", true) {
+        if idle && self.setup.is_none() && self.front && self.awake && self.st.flag("saver", true) {
             self.start_saver();
         }
         if self.toast_mix.to > 0.0 && self.toast.1.elapsed() > Duration::from_millis(2600) {
@@ -1032,6 +1075,9 @@ impl App {
     }
 
     fn draw(&mut self, g: &Gfx) {
+        if let Some(setup) = &self.setup {
+            return setup.draw(g, self.art.get("start"));
+        }
         let gliding = self.opening.as_ref().filter(|o| o.from.is_some());
         self.home.away = gliding.map(|o| o.id.clone());
         let saver = smooth(self.saver_mix.x);

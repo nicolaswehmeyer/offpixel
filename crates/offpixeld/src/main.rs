@@ -12,12 +12,13 @@
 //! UI to daemon: `launch <app>`, `screenoff`, `video load|live <url> <window>`,
 //!               `video play|pause|stop`, `video rate <r>`, `update check|install`,
 //!               `weather <c|f> <language> [<place>]`, `places <language> <text>`
-//! Daemon to UI: `home`, `fg <app>`, `power <state>`, `video ready <ms>`, `video time <ms>`, `video end`,
+//! Daemon to UI: `version <v>`, `home`, `fg <app>`, `power <state>`, `video ready <ms>`, `video time <ms>`, `video end`,
 //!               `video error <why>`, `update none|installing`, `update available <version>`,
 //!               `update progress <percent>`, `update error <why>`, `update done|failed <version>`,
 //!               `weather <json>`, `weather error <why>`, `places <json>`, `places error <why>`, `net on|off`
 
 mod connection;
+mod home;
 mod luna;
 mod player;
 mod update;
@@ -69,6 +70,7 @@ impl Link {
         let serial = s.serial;
         s.ui = Some((serial, ui));
         drop(s);
+        self.send(concat!("version ", env!("CARGO_PKG_VERSION")));
         for line in now.iter().filter(|l| !l.is_empty()) {
             self.send(line);
         }
@@ -137,6 +139,7 @@ fn main() {
     std::thread::spawn(move || watch_nothing(l));
     let l = link.clone();
     std::thread::spawn(move || watch_home_key(l));
+    std::thread::spawn(home::watch_removal);
 
     if !std::path::Path::new(OTHER_SERVICE).exists() {
         std::thread::spawn(keep_control_service);
@@ -273,6 +276,12 @@ fn watch_foreground(link: Link, player: Player) {
         "{\"subscribe\":true}",
         |reply| {
             let app = reply.get("appId").and_then(|v| v.as_str()).unwrap_or("");
+            // If the user has chosen LG's home, it is an app like any other.
+            let app = if app == STOCK_HOME && !home::is_ours() {
+                "lg-home"
+            } else {
+                app
+            };
             let line = format!("fg {app}");
             link.0.lock().unwrap().foreground = line.clone();
             link.send(&line);
@@ -281,6 +290,9 @@ fn watch_foreground(link: Link, player: Player) {
                     player.take_away();
                 }
                 return;
+            }
+            if home::has_chooser() {
+                return; // it handles this, or the user wants LG's
             }
             let now = Instant::now();
             recent.retain(|t| now.duration_since(*t) < Duration::from_secs(10));
@@ -305,7 +317,11 @@ fn watch_nothing(link: Link) {
         let state = link.0.lock().unwrap();
         let nothing = is_nothing(&state.foreground, &state.power);
         drop(state);
-        empty = if nothing { empty + 1 } else { 0 };
+        empty = if nothing && home::is_ours() {
+            empty + 1
+        } else {
+            0
+        };
         if empty >= 6 {
             // For example after AirPlay, which does not go back to the app before.
             link.send("home");

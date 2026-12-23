@@ -83,7 +83,8 @@ mod tests {
             include_str!("home.rs"),
             include_str!("widgets.rs"),
             include_str!("main.rs"),
-            include_str!("keyboard.rs")
+            include_str!("keyboard.rs"),
+            include_str!("setup.rs")
         );
         for (language, table) in LANGUAGES {
             let sorted = table.windows(2).all(|w| w[0].0 < w[1].0);

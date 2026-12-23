@@ -2,6 +2,9 @@
 # Starts the Offpixel daemon at boot (see crates/offpixeld). It brings up the home screen by itself.
 DAEMON=/var/lib/webosbrew/offpixel/offpixeld
 [ -x "$DAEMON" ] || exit 0
+# The app was deleted while the TV was off: take the rest away too.
+[ -f /media/developer/apps/usr/palm/applications/org.webosbrew.offpixel/appinfo.json ] ||
+    exec sh /var/lib/webosbrew/offpixel/uninstall.sh --now
 pidof offpixeld >/dev/null && exit 0
 # When run over SSH, it must not go down with the session.
 trap '' HUP
