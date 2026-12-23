@@ -89,6 +89,8 @@ pub struct App {
     pub icon: String,
     /// Colour of the tile, and of the glow behind the tiles while no video runs.
     pub tint: u32,
+    /// Only shown when asked for.
+    pub optional: bool,
 }
 
 /// Prefix of the ids of camera tiles.
@@ -121,6 +123,7 @@ pub fn apps(apps: &Value, cameras: &Value) -> Vec<App> {
             icon: text(a, "icon"),
             tint: u32::from_str_radix(text(a, "color").trim_start_matches('#'), 16)
                 .unwrap_or(0x2c2c30),
+            optional: a.get("optional").and_then(Value::as_bool) == Some(true),
         })
         .filter(|a| !a.id.is_empty() && a.id != crate::APP_ID)
         .collect();
@@ -134,6 +137,7 @@ pub fn apps(apps: &Value, cameras: &Value) -> Vec<App> {
         name: text(c, "name"),
         icon: String::new(),
         tint: 0x3a4a5e,
+        optional: false,
     }));
     out
 }
@@ -1055,6 +1059,13 @@ mod tests {
     fn names_can_be_read_on_every_tile() {
         assert_eq!(ink_on(0xffffff), BLACK);
         assert_eq!(ink_on(0x113ccf), WHITE);
+    }
+
+    /// Or the home screen would keep the tiles it has.
+    #[test]
+    fn an_app_that_is_no_longer_optional_is_a_change() {
+        let store = |optional| list(&format!(r#"[{{"id":"store","optional":{optional}}}]"#));
+        assert!(store(true) != store(false));
     }
 
     #[test]
