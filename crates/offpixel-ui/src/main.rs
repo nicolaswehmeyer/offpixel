@@ -703,7 +703,7 @@ impl App {
                 self.raise = true;
             }
             "camera" => {
-                if self.camera.as_ref().map_or(true, |c| c.id != rest) {
+                if self.camera.as_ref().is_none_or(|c| c.id != rest) {
                     self.leave_overlays();
                     self.open_camera(rest.into());
                 }
