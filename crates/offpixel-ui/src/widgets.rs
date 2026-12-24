@@ -8,9 +8,11 @@ use crate::sdl::Tm;
 use offpixel_json::Value;
 
 const LEFT: f32 = 80.0;
-/// Centre of the first line, level with the clock.
-const TOP: f32 = 91.0;
+/// Two days of the forecast are as wide as an app below them, so the edges of both meet.
 const COLUMN: f32 = 150.0;
+/// Middle of the clock, and of the two lines beside it: one ends level with its top, the other with its bottom.
+const CLOCK: f32 = 120.0;
+const LINES: (f32, f32) = (97.0, 147.0);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Weather {
@@ -164,44 +166,58 @@ pub fn draw(g: &Gfx, st: &State, now: Option<Tm>, clock: &str, alpha: f32) {
     g.glow(rect(-900.0, -900.0, 2900.0, 1900.0), BLACK.a(0.42 * alpha));
     let pen = Pen { g, alpha };
 
-    // The clock takes the height of two lines; date and weather stand beside it, the forecast below.
-    let (mut left, mut y) = (LEFT, TOP);
+    // Everything stands on the left edge of a column: the clock on the first, date and weather on the third.
+    let mut left = LEFT;
     if let Some(clock) = clock {
         // The first digit has some air on its left.
-        let used = pen.text(Style::Clock, LEFT - 5.0, 120.0, Align::Left, clock, INK);
-        left += used + 40.0;
-        y = 92.0;
+        pen.text(Style::Clock, LEFT - 6.0, CLOCK, Align::Left, clock, INK);
+        left += 2.0 * COLUMN;
     }
+    let mut lines = match (clock, &date, weather) {
+        // A single line stands in the middle of the clock.
+        (Some(_), None, _) | (Some(_), _, None) => vec![CLOCK],
+        _ => vec![LINES.1, LINES.0],
+    };
     if let Some(date) = date {
-        pen.text(Style::Title3, left, y, Align::Left, &date, INK);
-        y += if clock.is_some() { 62.0 } else { 74.0 };
+        let y = lines.pop().unwrap_or(CLOCK);
+        pen.text(Style::Headline, left, y, Align::Left, &date, INK);
     }
     let Some(w) = weather else { return };
+    let y = lines.pop().unwrap_or(CLOCK);
     let (icon, name) = look(w.code, w.day);
-    pen.icon(icon, 48, left + 24.0, y);
-    let x = left + 68.0;
-    let used = pen.text(
-        Style::Headline,
-        x,
-        y,
-        Align::Left,
-        &degrees(w.temperature),
-        INK,
-    );
+    pen.icon(icon, 40, left + 20.0, y);
+    let x = left + 54.0;
+    let now = degrees(w.temperature);
+    let used = pen.text(Style::BodyEm, x, y, Align::Left, &now, INK);
     let text = format!("{}, {}", w.place, tr(name));
-    pen.text(Style::Body, x + used + 20.0, y, Align::Left, &text, SOFT);
+    pen.text(Style::Body, x + used + 14.0, y, Align::Left, &text, SOFT);
     if mode != "week" {
         return;
     }
-    let y = y.max(if clock.is_some() { 154.0 } else { 0.0 }) + 92.0;
+    let y = if clock.is_some() { LINES.1 } else { y } + 72.0;
     for (i, d) in w.days.iter().enumerate() {
-        let x = LEFT + 40.0 + i as f32 * COLUMN;
+        let x = LEFT + i as f32 * COLUMN;
         let name = if i == 0 { "Today" } else { SHORT[d.weekday] };
-        let center = Align::Center;
-        pen.text(Style::Caption1, x, y, center, tr(name), SOFT);
-        pen.icon(look(d.code, true).0, 48, x, y + 54.0);
-        pen.text(Style::BodyEm, x, y + 110.0, center, &degrees(d.high), INK);
-        pen.text(Style::Body, x, y + 148.0, center, &degrees(d.low), SOFT);
+        pen.text(Style::Caption1, x, y, Align::Left, tr(name), SOFT);
+        let icon = look(d.code, true).0;
+        // A cloud alone is drawn larger and lower than the same cloud with rain; put them on one line.
+        let (px, up) = if icon == Icon::Cloud {
+            (44, 4.0)
+        } else {
+            (48, 0.0)
+        };
+        pen.icon(icon, px, x + 22.0, y + 46.0 - up);
+        let high = degrees(d.high);
+        let used = pen.text(Style::BodyEm, x, y + 94.0, Align::Left, &high, INK);
+        let low = degrees(d.low);
+        pen.text(
+            Style::Body,
+            x + used + 10.0,
+            y + 94.0,
+            Align::Left,
+            &low,
+            SOFT,
+        );
     }
 }
 
