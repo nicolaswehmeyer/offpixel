@@ -1082,7 +1082,8 @@ impl App {
     /// The glass has a pace of its own, much slower than everything else.
     fn step_glass(&mut self, passed: f32) -> bool {
         let seen = self.front && self.focused && self.awake && !self.saver;
-        let live = seen && self.wall.plays() && self.camera.is_none() && self.menu.shown.x < 0.5;
+        let bare = self.camera.is_none() && self.menu.shown.x < 0.5;
+        let live = seen && bare && self.wall.plays() && self.home.blurs();
         self.glass.step(passed, live)
     }
 

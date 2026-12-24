@@ -107,11 +107,11 @@ impl Look {
                 _ => (0.0, 1.0),
             },
             glass: match st.pref("glass", "").as_str() {
-                "clear" => Material::Clear,
                 "frosted" => Material::Frosted,
                 // Before 0.11.0 there was only a switch.
-                "" if st.flag("shelves", true) => Material::Frosted,
-                _ => Material::None,
+                "" if !st.flag("shelves", true) => Material::None,
+                "off" => Material::None,
+                _ => Material::Clear,
             },
         }
     }
@@ -786,6 +786,14 @@ impl Home {
         }
     }
 
+    /// Whether anything on the screen needs a blurred picture of what is behind it.
+    pub fn blurs(&self) -> bool {
+        self.look.glass == Material::Frosted
+            || self.scroll.to > 0.0 && self.look.grid.low
+            || self.panel.to > 0.0
+            || self.context.to > 0.0
+    }
+
     /// `behind` is what lies behind glass, see `Gfx::frosted`; nothing if that is not known.
     pub fn draw(
         &mut self,
@@ -825,11 +833,13 @@ impl Home {
                     }
                     Material::Frosted => g.continuous(shelf, SHELF_R, rgb(0x3a3a40).a(0.5)),
                     _ => {
-                        g.continuous(shelf, SHELF_R, WHITE.a(0.09));
-                        g.lens(shelf, SHELF_R, WHITE.a(0.13));
+                        // The video itself shows through. Only the edge bends the light: dark where it turns away,
+                        // bright where it gathers.
+                        g.continuous(shelf, SHELF_R, WHITE.a(0.07));
+                        g.lens(shelf, SHELF_R, 0.34, 0.5);
                     }
                 }
-                g.edge(shelf, SHELF_R, WHITE.a(0.25));
+                g.edge(shelf, SHELF_R, WHITE.a(0.42));
             });
         }
         // Ascending focus, so the lifting tile lies on top of its neighbours.

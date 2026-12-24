@@ -572,10 +572,12 @@ enum Shape {
     Continuous,
     /// Hairline just inside the edge, lit from above.
     Rim,
-    /// The lit edge of glass with continuous corners: a fine line all around, a little brighter at the top.
+    /// The lit edge of glass with continuous corners: a fine line that fades in the two corners the light does not reach.
     Edge,
-    /// Light that gathers inside the edge of clear glass.
+    /// The band inside the edge of clear glass where it curves away.
     Lens,
+    /// Light that gathers in that band, at the top and less so at the bottom.
+    Shine,
     /// Gaussian-like falloff over this many pixels.
     Shadow(u32),
 }
@@ -821,9 +823,10 @@ impl Gfx {
         }
     }
 
-    /// The light inside the edge of clear glass.
-    pub fn lens(&self, r: Rect, corner: f32, c: Color) {
-        self.nine(Shape::Lens, r, corner, c, sdl::BLEND);
+    /// The curved edge of clear glass: dark where it bends the light away, bright where it gathers.
+    pub fn lens(&self, r: Rect, corner: f32, dark: f32, bright: f32) {
+        self.nine(Shape::Lens, r, corner, BLACK.a(dark), sdl::BLEND);
+        self.nine(Shape::Shine, r, corner, WHITE.a(bright), sdl::BLEND);
     }
 
     /// The light on the edge of glass.
@@ -1138,12 +1141,19 @@ fn bake_shape(r: Ptr, shape: Shape, radius: f32, margin: f32) -> Tex {
             Shape::Edge => {
                 let d = continuous_distance(dx, dy, half, half, radius);
                 let line = (0.5 - d).clamp(0.0, 1.0) * (d + 2.2).clamp(0.0, 1.0);
-                line * (0.88 - 0.12 * dy / half).clamp(0.0, 1.0)
+                // Light from the top left leaves at the bottom right.
+                let along = (dx + dy) / (dx.abs() + dy.abs()).max(1.0);
+                line * (0.4 + 0.6 * along * along)
             }
-            Shape::Lens => {
+            Shape::Lens | Shape::Shine => {
                 let d = continuous_distance(dx, dy, half, half, radius);
-                let near = (1.0 + d / 16.0).clamp(0.0, 1.0);
-                (0.5 - d).clamp(0.0, 1.0) * near * near
+                let near = (1.0 + d / 22.0).clamp(0.0, 1.0);
+                let light = match dy / half {
+                    _ if shape == Shape::Lens => 1.0,
+                    up if up < 0.0 => -up,
+                    down => 0.45 * down,
+                };
+                (0.5 - d).clamp(0.0, 1.0) * near.powi(3) * light
             }
             Shape::Shadow(_) => {
                 let t = smooth(((margin - d) / (2.0 * margin)).clamp(0.0, 1.0));

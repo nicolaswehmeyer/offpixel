@@ -1,15 +1,18 @@
 //! Frosted glass over a moving video. The video runs in a hardware plane below our surface, where we cannot read it. So the
 //! daemon has webOS take a tiny picture of it every few seconds; blurred, and faded from one to the next, it cannot be
-//! told from the video itself behind glass. Between two pictures nothing is drawn, and the UI sleeps as before.
+//! told from the video itself behind glass. It is always a moment late, though. So the first row stands on clear glass,
+//! through which the video itself is seen, and pictures are only taken while something on the screen has to be blurred.
 
 use crate::gfx::Tex;
 use crate::net::Net;
 use std::time::{Duration, Instant};
 
-const EVERY: Duration = Duration::from_millis(2500);
+const EVERY: Duration = Duration::from_millis(1500);
 /// A TV that cannot take pictures of its video never answers.
 const PATIENCE: Duration = Duration::from_secs(8);
-const FADE: f32 = 1.6;
+const FADE: f32 = 1.1;
+/// The same for the first picture after a while without, which shows something else altogether.
+const CATCH_UP: f32 = 0.35;
 /// Steps of a fade. More could not be seen on something this blurred.
 const STEPS: f32 = 16.0;
 
@@ -19,7 +22,9 @@ pub struct Glass {
     next: Option<Tex>,
     /// 0 to 1, from one to the other.
     mix: f32,
+    fade: f32,
     drawn: f32,
+    shown: Option<Instant>,
     asked: Option<Instant>,
     waiting: bool,
 }
@@ -31,7 +36,9 @@ impl Glass {
             now: None,
             next: None,
             mix: 0.0,
+            fade: FADE,
             drawn: 0.0,
+            shown: None,
             asked: None,
             waiting: false,
         }
@@ -48,6 +55,9 @@ impl Glass {
             self.next = Some(picture);
         }
         (self.mix, self.drawn) = (0.0, 0.0);
+        let fresh = self.shown.is_some_and(|t| t.elapsed() < 2 * EVERY);
+        self.fade = if fresh { FADE } else { CATCH_UP };
+        self.shown = Some(Instant::now());
     }
 
     /// The daemon's answer.
@@ -70,7 +80,7 @@ impl Glass {
         if self.next.is_none() {
             return false;
         }
-        self.mix += dt / FADE;
+        self.mix += dt / self.fade;
         if self.mix >= 1.0 {
             self.now = self.next.take();
             return true;

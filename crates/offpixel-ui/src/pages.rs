@@ -952,7 +952,7 @@ impl Page {
                 local("tileNames", "focus", "App Names", &[("focus", "When Selected"), ("always", "All Apps"), ("off", "Off")]),
                 local("tilePlace", "low", "Position", &[("low", "Bottom"), ("middle", "Middle")])
                     .hint("Bottom leaves most of the picture free. More rows follow when you press Down."),
-                local("glass", if st.flag("shelves", true) { "frosted" } else { "off" }, "Glass", &[("frosted", "Frosted"), ("clear", "Transparent"), ("off", "Off")])
+                local("glass", if st.flag("shelves", true) { "clear" } else { "off" }, "Glass", &[("clear", "Transparent"), ("frosted", "Frosted"), ("off", "Off")])
                     .hint("What the first row of apps stands on."),
             ],
             Page::Widgets => vec![
