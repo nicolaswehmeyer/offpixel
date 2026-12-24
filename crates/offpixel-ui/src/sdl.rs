@@ -87,6 +87,7 @@ extern "C" {
     pub fn SDL_PollEvent(event: Ptr) -> c_int;
     pub fn SDL_PushEvent(event: Ptr) -> c_int;
 
+    pub fn SDL_webOSCursorVisibility(visible: c_int) -> c_int;
     pub fn SDL_webOSCreateExportedWindow(kind: c_int) -> *const c_char;
     pub fn SDL_webOSSetExportedWindow(
         id: *const c_char,

@@ -75,8 +75,10 @@ impl Look {
 }
 
 pub const TILE_R: f32 = 22.0;
-/// How much a focused tile grows.
-pub const LIFT: f32 = 0.10;
+/// How much a focused tile grows: 250 to 306 pixels on the home screen of tvOS 27.
+pub const LIFT: f32 = 0.225;
+/// How fast, also as measured there: half of it within 60 ms, all of it after a quarter of a second.
+const LIFT_TIME: f32 = 0.23;
 const LEFT: f32 = 80.0;
 const GUTTER: f32 = 40.0;
 
@@ -670,7 +672,7 @@ impl Home {
         let mut busy = false;
         for (i, t) in self.tiles.iter_mut().enumerate() {
             t.focus.to = f32::from(tiles && i == self.at);
-            busy |= t.focus.step(dt, 0.3);
+            busy |= t.focus.step(dt, LIFT_TIME);
             busy |= t.x.step(dt, 0.35) | t.y.step(dt, 0.35);
         }
         // Some cameras take seconds to connect; start as soon as the tile is chosen.
@@ -764,7 +766,7 @@ impl Home {
             if f > 0.0 {
                 g.shadow(
                     r.down(6.0 + 14.0 * f),
-                    TILE_R,
+                    TILE_R * r.w / grid.w,
                     34,
                     BLACK.a(0.62 * f * alpha),
                 );
@@ -773,7 +775,7 @@ impl Home {
                 // The picture carries a transparent pixel on each side; see `Image::round`.
                 Some(a) => g.image(a, r.grow(r.w / (a.w - 2.0)), alpha),
                 None => {
-                    g.round(r, TILE_R, rgb(app.tint).a(alpha));
+                    g.round(r, TILE_R * r.w / grid.w, rgb(app.tint).a(alpha));
                     g.text_fit(
                         Style::BodyEm,
                         r.x + r.w / 2.0,

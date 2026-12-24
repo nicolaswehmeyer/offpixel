@@ -227,6 +227,79 @@ impl Image {
         Image { w, h, px }
     }
 
+    /// A black picture, to be stretched over the screen.
+    pub fn black() -> Image {
+        let (w, h) = (32, 18);
+        Image {
+            w,
+            h,
+            px: [0, 0, 0, 255].repeat((w * h) as usize),
+        }
+    }
+
+    /// Turned clockwise by this many quarters.
+    pub fn turned(self, quarters: u8) -> Image {
+        let (w, h) = (self.w as usize, self.h as usize);
+        let from: Box<dyn Fn(usize, usize) -> (usize, usize)> = match quarters {
+            1 => Box::new(move |x, y| (y, h - 1 - x)),
+            2 => Box::new(move |x, y| (w - 1 - x, h - 1 - y)),
+            3 => Box::new(move |x, y| (w - 1 - y, x)),
+            _ => return self,
+        };
+        let (nw, nh) = if quarters == 2 { (w, h) } else { (h, w) };
+        let mut px = Vec::with_capacity(self.px.len());
+        for y in 0..nh {
+            for x in 0..nw {
+                let (sx, sy) = from(x, y);
+                let i = (sy * w + sx) * 4;
+                px.extend_from_slice(&self.px[i..i + 4]);
+            }
+        }
+        Image {
+            w: nw as i32,
+            h: nh as i32,
+            px,
+        }
+    }
+
+    /// As a picture for the whole screen. A wide one is cut to its shape; an upright one stands in front of a blurred
+    /// version of itself, because cutting would leave too little of it.
+    pub fn fill_screen(self) -> Image {
+        let (sw, sh) = (W as i32, H as i32);
+        let (w, h) = (self.w, self.h);
+        // The largest part with the proportions of the screen, from the middle.
+        let (cw, ch) = if w * sh > h * sw {
+            (h * sw / sh, h)
+        } else {
+            (w, w * sh / sw)
+        };
+        let (x, y) = ((w - cw) / 2, (h - ch.max(1)) / 2);
+        if cw as i64 * ch as i64 * 3 >= w as i64 * h as i64 * 2 {
+            if (cw, ch) == (w, h) {
+                return self.shrink(sw, sh);
+            }
+            return self.cut(x, y, x + cw, y + ch).shrink(sw, sh);
+        }
+        let ground = self.cut(x, y, x + cw.max(1), y + ch.max(1)).backdrop();
+        let front = self.fit(sw, sh);
+        let (left, top) = ((sw - front.w) / 2, (sh - front.h) / 2);
+        let mut px = Vec::with_capacity((sw * sh * 4) as usize);
+        for y in 0..sh {
+            for x in 0..sw {
+                let (fx, fy) = (x - left, y - top);
+                let inside = (0..front.w).contains(&fx) && (0..front.h).contains(&fy);
+                let (from, i) = if inside {
+                    (&front, fy * front.w + fx)
+                } else {
+                    (&ground, y * ground.h / sh * ground.w + x * ground.w / sw)
+                };
+                let i = i as usize * 4;
+                px.extend_from_slice(&from.px[i..i + 4]);
+            }
+        }
+        Image { w: sw, h: sh, px }
+    }
+
     /// Shrink to fit into `w` x `h`, keeping the proportions.
     pub fn fit(self, w: i32, h: i32) -> Image {
         let scale = (w as f32 / self.w as f32).min(h as f32 / self.h as f32);

@@ -40,12 +40,16 @@ drawing when nothing on the screen moves.
 | ![The settings page for the picture](docs/images/settings.jpg) | ![The screensaver, showing the Sun](docs/images/screensaver.jpg) |
 | The settings you need, without digging through LG's menus. | The same videos are the screensaver. |
 
-The videos are made from NASA footage and come with Offpixel if you want them. Your own videos and photos work too.
+The videos are made from NASA footage and come with Offpixel if you want them. Your own photos and videos work too, stored on the TV or
+streamed [from a folder on your computer or NAS](docs/backgrounds.md).
 
 ## What it can do
 
 **Home screen.** Put your apps in any order, five, six or seven in a row. Apps you install from LG's store show up by
 themselves, on a tile made from their own logo and colour. A camera in your network can have a tile as well.
+
+**Your own backgrounds.** Photos and videos from a folder in your network play behind the apps and as the screen saver. Type in the
+address on the TV, and it finds what is there. [How to set it up](docs/backgrounds.md).
 
 **Picture and sound.** Brightness, picture mode, contrast, sound output and most of what LG spreads over its menus. Night mode dims
 and warms the picture at sunset, or at the times you set.
@@ -146,7 +150,7 @@ is wrong.
 | [SlopBro](https://github.com/throwaway96/slopbro) by throwaway96 | Opens the TV | AGPL-3.0 |
 | [Homebrew Channel](https://github.com/webosbrew/webos-homebrew-channel) by webosbrew | Keeps it open and starts Offpixel | MIT |
 | [Python](https://github.com/astral-sh/python-build-standalone) | Runs SlopBro, if your Mac has no Python | PSF-2.0 |
-| [Earth, Moon and Sun](docs/personal.md#wallpapers) | The videos, optional | Public domain |
+| [Earth, Moon and Sun](docs/backgrounds.md#the-nasa-videos) | The videos, optional | Public domain |
 
 Without SlopBro and the Homebrew Channel there would be no Offpixel. If you like it, think of their authors first.
 
@@ -158,7 +162,7 @@ There is no telemetry and no account. These are all the connections Offpixel mak
 - **[Open-Meteo](https://open-meteo.com)**, every half hour while the home screen is in front, if you turned on the weather.
 - **[GeoJS](https://www.geojs.io)**, to find out which city you are in, if you turned on the weather and did not choose a place.
 - **Your own router**, once a minute while the home screen is in front, to notice when the internet is gone.
-- **Your cameras and your video server**, if you entered any.
+- **Your cameras and your server with photos and videos**, if you entered any.
 
 The service behind the settings menu can only be reached from the TV itself and turns web pages away.
 

@@ -4,11 +4,13 @@
 
 use crate::gfx::Image;
 use crate::sdl;
+use crate::source::{self, Source};
 pub use offpixel_json::quote;
 use offpixel_json::Value;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::os::unix::net::UnixStream;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -28,8 +30,10 @@ pub enum Msg {
     /// What the setup said, or why the Homebrew Channel did not run it.
     Setup(Result<String, String>),
     Picture(String, Option<Image>),
-    /// The clip catalogue, and whether it came from the network.
-    Catalog(Value, bool),
+    /// The clip catalogue, the address it came from, and whether that is a server.
+    Catalog(Value, String, bool),
+    /// How reading the user's server is going.
+    Source(Source),
 }
 
 #[derive(Clone)]
@@ -38,6 +42,8 @@ pub struct Net {
     daemon: Arc<Mutex<Option<UnixStream>>>,
     /// An app asked for before the daemon was there: right after power-on the UI is up first.
     waiting: Arc<Mutex<Option<String>>>,
+    /// Counts the catalogues asked for. Whoever still looks for an older one gives up.
+    catalogs: Arc<AtomicU32>,
 }
 
 impl Net {
@@ -47,6 +53,7 @@ impl Net {
             tx,
             daemon: Arc::default(),
             waiting: Arc::default(),
+            catalogs: Arc::default(),
         };
         let n = net.clone();
         std::thread::spawn(move || n.follow_daemon());
@@ -62,6 +69,7 @@ impl Net {
             tx: channel().0,
             daemon: Arc::default(),
             waiting: Arc::default(),
+            catalogs: Arc::default(),
         }
     }
 
@@ -152,26 +160,38 @@ impl Net {
         std::thread::spawn(move || net.post(Msg::Picture(key, load())));
     }
 
-    /// The clip list: the bundled copy at once, then the live one as soon as it can be reached.
-    pub fn catalog(&self, bundled: String, url: Option<String>) {
+    /// The clip list: what is stored on the TV at once, then that of the user's server as soon as it can be reached.
+    pub fn catalog(&self, stored: String, server: Option<String>) {
+        let turn = self.catalogs.fetch_add(1, Ordering::SeqCst) + 1;
         let net = self.clone();
         std::thread::spawn(move || {
-            if let Some(v) = std::fs::read_to_string(bundled)
-                .ok()
-                .and_then(|s| offpixel_json::parse(&s).ok())
-            {
-                net.post(Msg::Catalog(v, false));
+            let current = || net.catalogs.load(Ordering::SeqCst) == turn;
+            let on_tv = std::fs::read_to_string(&stored).ok();
+            if let Some(v) = on_tv.and_then(|s| offpixel_json::parse(&s).ok()) {
+                net.post(Msg::Catalog(v, format!("file://{stored}"), false));
+            } else if server.is_none() {
+                net.post(Msg::Catalog(source::nothing(), String::new(), false));
             }
-            let Some(url) = url else { return };
+            let Some(server) = server else {
+                return net.post(Msg::Source(Source::None));
+            };
+            net.post(Msg::Source(Source::Reading));
             for attempt in 0..u32::MAX {
-                if let Some(v) = fetch(&url)
-                    .and_then(|b| String::from_utf8(b).ok())
-                    .and_then(|s| offpixel_json::parse(&s).ok())
-                    .filter(|v| v.get("items").is_some())
-                {
-                    return net.post(Msg::Catalog(v, true));
+                let read = source::read(&server);
+                if !current() {
+                    return;
+                }
+                match read {
+                    Ok(v) => {
+                        net.post(Msg::Source(source::count(&v)));
+                        return net.post(Msg::Catalog(v, server, true));
+                    }
+                    Err(problem) => net.post(Msg::Source(Source::Failed(problem))),
                 }
                 std::thread::sleep(Duration::from_secs(if attempt < 12 { 10 } else { 60 }));
+                if !current() {
+                    return;
+                }
             }
         });
     }
@@ -253,13 +273,68 @@ fn split_url(url: &str) -> Option<(String, String)> {
     Some((format!("{host}{port}"), path.into()))
 }
 
+/// Why an address could not be opened.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Fault {
+    Address,
+    Https,
+    /// Nobody there, or the connection broke.
+    Silence,
+    Status(u16),
+}
+
+/// Largest picture we fetch.
+const MAX_PICTURE: usize = 60 << 20;
+
 /// GET an `http://` URL.
 pub fn fetch(url: &str) -> Option<Vec<u8>> {
-    let (host, path) = split_url(url)?;
-    http(&host, &path, None, 10)
+    open(url, MAX_PICTURE).ok().map(|(_, body)| body)
+}
+
+/// GET an `http://` URL and follow where it leads. Gives the address the answer came from, and the answer.
+pub fn open(url: &str, limit: usize) -> Result<(String, Vec<u8>), Fault> {
+    let mut url = url.to_owned();
+    for _ in 0..5 {
+        let (host, path) = split_url(&url).ok_or(Fault::Address)?;
+        let reply = exchange(&host, &path, None, 15, limit).ok_or(Fault::Silence)?;
+        match (reply.status, reply.location) {
+            (200, _) => return Ok((url, reply.body)),
+            (301 | 302 | 303 | 307 | 308, Some(to)) => {
+                let to = to.replace(' ', "%20"); // Caddy forgets to
+                url = match to.split_once("://") {
+                    Some(("http", _)) => to,
+                    Some(_) => return Err(Fault::Https),
+                    None if to.starts_with('/') => {
+                        let end = url.len() - path.len();
+                        format!("{}{to}", &url[..end])
+                    }
+                    None => format!("{}{to}", &url[..=url.rfind('/').unwrap_or(0)]),
+                }
+            }
+            (status, _) => return Err(Fault::Status(status)),
+        }
+    }
+    Err(Fault::Silence)
 }
 
 fn http(host: &str, path: &str, body: Option<&str>, timeout: u64) -> Option<Vec<u8>> {
+    let reply = exchange(host, path, body, timeout, usize::MAX)?;
+    (reply.status == 200).then_some(reply.body)
+}
+
+struct Reply {
+    status: u16,
+    location: Option<String>,
+    body: Vec<u8>,
+}
+
+fn exchange(
+    host: &str,
+    path: &str,
+    body: Option<&str>,
+    timeout: u64,
+    limit: usize,
+) -> Option<Reply> {
     let addr = host.to_socket_addrs().ok()?.next()?;
     let mut s = TcpStream::connect_timeout(&addr, Duration::from_secs(4)).ok()?;
     s.set_read_timeout(Some(Duration::from_secs(timeout)))
@@ -273,10 +348,19 @@ fn http(host: &str, path: &str, body: Option<&str>, timeout: u64) -> Option<Vec<
     };
     s.write_all(request.as_bytes()).ok()?;
     let mut reply = Vec::new();
-    s.read_to_end(&mut reply).ok()?;
-    let head = reply.windows(4).position(|w| w == b"\r\n\r\n")?;
-    let ok = reply.get(9..12)? == b"200";
-    ok.then(|| reply.split_off(head + 4))
+    s.take(limit as u64).read_to_end(&mut reply).ok()?;
+    let end = reply.windows(4).position(|w| w == b"\r\n\r\n")?;
+    let head = String::from_utf8_lossy(&reply[..end]).into_owned();
+    let location = head.lines().find_map(|l| {
+        let (name, value) = l.split_once(':')?;
+        name.eq_ignore_ascii_case("location")
+            .then(|| value.trim().to_owned())
+    });
+    Some(Reply {
+        status: head.get(9..12)?.parse().ok()?,
+        location,
+        body: reply.split_off(end + 4),
+    })
 }
 
 /// Percent-encode a query value.

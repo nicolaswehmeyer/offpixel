@@ -11,6 +11,7 @@
 
 use crate::gfx::{rect, smooth, Gfx, Image, Tex, H, W};
 use crate::net::Net;
+use crate::photo;
 use offpixel_json::Value;
 use std::time::{Duration, Instant};
 
@@ -40,6 +41,7 @@ pub struct Clip {
     pub category: String,
     /// Empty for a photo: then the poster is all there is.
     url: String,
+    /// Its first frame. Empty if there is none; then it fades in from black.
     poster: String,
 }
 
@@ -85,6 +87,8 @@ pub struct Wall {
     allowed: bool,
     /// Set when a new clip takes the screen; the screensaver shows its name.
     pub changed: bool,
+    /// Photos in a row that could not be shown.
+    failed: usize,
 }
 
 impl Wall {
@@ -112,6 +116,7 @@ impl Wall {
             tries: 0,
             warmed: false,
             changed: false,
+            failed: 0,
         }
     }
 
@@ -122,17 +127,18 @@ impl Wall {
         };
         let root = &url[..url.rfind('/').map_or(0, |i| i + 1)];
         let text = |i: &Value, k: &str| i.get(k).and_then(Value::as_str).unwrap_or("").to_owned();
+        let full = |file: String| match () {
+            () if file.is_empty() || file.contains("://") => file,
+            () => format!("{root}{file}"),
+        };
         self.clips = items
             .iter()
             .map(|i| Clip {
                 id: text(i, "id"),
                 name: text(i, "name"),
                 category: text(i, "category"),
-                url: match text(i, "file") {
-                    file if file.is_empty() => file,
-                    file => format!("{root}{file}"),
-                },
-                poster: format!("{root}{}", text(i, "poster")),
+                url: full(text(i, "file")),
+                poster: full(text(i, "poster")),
             })
             .filter(|c| !c.id.is_empty())
             .collect();
@@ -167,13 +173,20 @@ impl Wall {
                 self.order.swap(i, (seed % (i as u64 + 1)) as usize);
             }
         }
-        self.at = self
+        let there = self
             .order
             .iter()
-            .position(|i| self.clips[*i].id == self.showing)
-            .unwrap_or(0);
-        if self.phase == Phase::Decode {
-            self.show_current(); // the clip we were waiting for may be a different one now
+            .position(|i| self.clips[*i].id == self.showing);
+        self.at = there.unwrap_or(0);
+        if self.phase == Phase::Off {
+            return;
+        }
+        if self.order.is_empty() {
+            self.stop();
+        } else if there.is_none() || self.phase == Phase::Decode {
+            // What is on screen has gone, with its server or because it was switched off; or the clip we were waiting
+            // for may be a different one now.
+            self.show_current();
         }
     }
 
@@ -188,6 +201,10 @@ impl Wall {
     /// A photo with nothing to follow it would burn in as a screensaver.
     pub fn stands_still(&self) -> bool {
         self.order.len() < 2 && self.is_photo()
+    }
+
+    fn has_no_still(&self) -> bool {
+        self.clip().is_some_and(|c| c.poster.is_empty())
     }
 
     fn is_photo(&self) -> bool {
@@ -257,6 +274,11 @@ impl Wall {
         self.phase = Phase::Decode;
         self.remaining = f32::MAX;
         self.showing = self.clip().map(|c| c.id.clone()).unwrap_or_default();
+        if self.has_no_still() && self.still.is_some() && self.fade >= 1.0 {
+            // The photo before it stays until the video runs.
+            self.changed = true;
+            return self.load();
+        }
         self.request_still(self.at);
     }
 
@@ -294,12 +316,17 @@ impl Wall {
         let local = format!("{}/{}.jpg", self.base, clip.id);
         self.net.picture(&format!("still:{}", clip.id), move || {
             Image::load(&local).or_else(|| {
+                if clip.poster.is_empty() {
+                    return Some(Image::black());
+                }
                 // A clip newer than our bundle: fetch its still once.
                 let tmp = format!("/tmp/offpixel-{}.jpg", std::process::id());
-                std::fs::write(&tmp, crate::net::fetch(&clip.poster)?).ok()?;
+                let file = crate::net::fetch(&clip.poster)?;
+                let turn = photo::turn(&file)?;
+                std::fs::write(&tmp, file).ok()?;
                 let img = Image::load(&tmp);
                 let _ = std::fs::remove_file(&tmp);
-                img.map(|i| i.shrink(W as i32, H as i32))
+                img.map(|i| i.turned(turn).fill_screen())
             })
         });
     }
@@ -310,8 +337,19 @@ impl Wall {
         }
         match img {
             Some(img) => {
+                self.failed = 0;
                 self.backdrop = Some(gfx.upload(&img.backdrop()));
                 self.next = Some((id.into(), gfx.upload(&img)));
+            }
+            // The next photo gets its turn, unless none can be read.
+            None if self.phase == Phase::Decode && self.is_photo() => {
+                self.failed += 1;
+                if self.failed < self.order.len() {
+                    self.advance();
+                } else {
+                    self.failed = 0;
+                    self.phase = Phase::Still(Instant::now());
+                }
             }
             None if self.phase == Phase::Decode => self.phase = Phase::Load(Instant::now()),
             None => {}
@@ -418,10 +456,16 @@ impl Wall {
                 }
             }
             Phase::Still(since) if self.allowed => {
-                if self.tries < RETRIES && since.elapsed() > RETRY {
+                // Without a still the screen may be black meanwhile, so do not wait long.
+                let (tries, rest) = if self.has_no_still() {
+                    (1, RETRY)
+                } else {
+                    (RETRIES, STILL_TIME)
+                };
+                if self.tries < tries && since.elapsed() > RETRY {
                     self.tries += 1;
                     self.load();
-                } else if since.elapsed() > STILL_TIME {
+                } else if since.elapsed() > rest {
                     self.advance();
                 }
             }
@@ -467,6 +511,24 @@ mod tests {
         w.set_catalog(&catalog(&["a", "b", "c", "d"]), "http://h/x/catalog.json");
         w.arrange(&order, &[], false);
         assert_eq!(w.clip().unwrap().id, "c");
+    }
+
+    #[test]
+    fn a_clip_that_is_gone_makes_way_at_once() {
+        let mut w = wall();
+        w.set_catalog(&catalog(&["a", "b"]), "http://h/catalog.json");
+        w.arrange(&[], &[], false);
+        w.start();
+        w.phase = Phase::Play;
+        w.set_catalog(&catalog(&["x", "y"]), "http://other/catalog.json");
+        w.arrange(&[], &[], false);
+        assert_eq!((w.phase, w.showing.as_str()), (Phase::Decode, "x"));
+        w.phase = Phase::Play;
+        w.arrange(&[], &["x".into()], false);
+        assert_eq!((w.phase, w.showing.as_str()), (Phase::Decode, "y"));
+        w.set_catalog(&catalog(&[]), "");
+        w.arrange(&[], &[], false);
+        assert_eq!(w.phase, Phase::Off);
     }
 
     #[test]

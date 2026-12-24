@@ -108,6 +108,9 @@ fn draw_code(g: &Gfx, r: Rect, text: &str) {
     }
 }
 
+/// How to set up a server for photos and videos, for the phone.
+const GUIDE: &str = "https://github.com/nicolaswehmeyer/offpixel/blob/main/docs/backgrounds.md";
+
 /// The fields of the keyboard that are neither a preference nor part of a form.
 const TV_NAME: &str = "tvName";
 const PLACE: &str = "place";
@@ -688,6 +691,13 @@ impl Menu {
                 return Some(Request::StartSaver);
             }
             Do::Restart => return Some(Request::Restart),
+            Do::ReadServer => return Some(Request::ReadServer),
+            Do::ClearPref(key) => {
+                self.net.save_prefs(&format!("{{\"{key}\":\"\"}}"));
+                st.prefs.insert(key.into(), Value::Str(String::new()));
+                self.focus(0);
+                self.rebuild(st);
+            }
             Do::OpenCamera(id) => {
                 self.close();
                 return Some(Request::OpenCamera(id));
@@ -966,6 +976,8 @@ impl Menu {
             g.image(t, r, 1.0);
         } else if let Some(code) = guest_code(st).filter(|_| level.page == Page::ShareWifi) {
             draw_code(g, TILE, &code);
+        } else if level.page == Page::Server {
+            draw_code(g, TILE, GUIDE);
         } else if self.stack.iter().any(|l| l.page == Page::Layout) {
             draw_layout(g, Look::read(&self.chosen(st)));
         } else {

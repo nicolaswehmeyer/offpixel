@@ -9,42 +9,7 @@ Settings, Home Screen, Cameras, Add Camera. Enter the address of the camera's st
 
 ## Wallpapers
 
-The Mac app copies videos and photos to the TV: choose **Wallpapers**.
-
-- **Add Earth, Moon and Sun** fetches six calm 4K videos made from NASA footage, about 220 MB.
-- **Add your own** takes photos (JPEG, PNG, HEIC) and videos (MP4 or MOV with H.264 or HEVC, up to 4K). A photo fills the
-  screen and gives way to the next picture after two minutes. A video that ends the way it begins looks best, because it
-  is repeated; it plays without sound.
-
-200 MB always stay free for apps. The videos survive updates of Offpixel and go when you remove it. Without the app,
-`offpixel-install` does the same: `wallpapers`, `add-pack`, `add-video`, `add-photo` and `remove-video`.
-
-The six videos are "Earth, Moon and Sun", courtesy of NASA: the Earth filmed from the International Space Station
-(Johnson Space Center), the Moon's Apennines by the [Scientific Visualization Studio](https://svs.gsfc.nasa.gov/4655),
-and the corona by the [Solar Dynamics Observatory](https://svs.gsfc.nasa.gov/12034). NASA material is in the public domain.
-NASA does not endorse this project.
-
-### From a server
-
-If you have many, put them on any web server in your network, together with a `catalog.json`, and enter its address under Settings, Home
-Screen, Video Source. It has to start with `http://`.
-
-```json
-{
-  "items": [
-    {
-      "id": "coast",
-      "name": "Coast in the morning",
-      "category": "Landscape",
-      "file": "coast.mp4",
-      "poster": "coast.jpg"
-    }
-  ]
-}
-```
-
-`file` and `poster` are relative to the catalogue. Videos may be 4K HEVC; the TV decodes them in hardware. The poster
-has to be the first frame of the video, 1920 x 1080: it bridges the moment until the video runs.
+Your own photos and videos, stored on the TV or on a computer in your network: see [backgrounds.md](backgrounds.md).
 
 ## Widgets and layout
 

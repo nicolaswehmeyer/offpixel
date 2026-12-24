@@ -4,6 +4,7 @@
 
 use crate::gfx::Icon;
 use crate::lang::{fill, tr};
+use crate::source::Source;
 use crate::wall::Clip;
 use crate::widgets::Weather;
 use offpixel_json::Value;
@@ -93,6 +94,8 @@ pub struct State {
     /// Launcher preferences.
     pub prefs: HashMap<String, Value>,
     pub clips: Vec<Clip>,
+    /// The user's own server with photos and videos.
+    pub source: Source,
     pub update: Update,
     pub weather: Option<Weather>,
     /// Why there is no weather: `place`, `here` or `offline`.
@@ -253,6 +256,7 @@ pub enum Page {
     Wifi,
     Processes,
     Clips,
+    Server,
     Tiles,
     ManageCameras,
     Camera(Option<String>),
@@ -316,6 +320,9 @@ pub enum Do {
     Edit(&'static str),
     /// The same for a preference.
     EditPref(&'static str),
+    ClearPref(&'static str),
+    /// Look at the user's server again.
+    ReadServer,
     /// The name of the TV.
     Rename,
     /// Type the name of a place to look for, and take one of those found.
@@ -482,6 +489,7 @@ impl Page {
             Page::Wifi => "Wi-Fi Networks",
             Page::Processes => "Processes",
             Page::Clips => "Videos",
+            Page::Server => "Your Own Server",
             Page::Tiles => "Apps",
             Page::ManageCameras => "Cameras",
             Page::Camera(None) => "New Camera",
@@ -529,7 +537,7 @@ impl Page {
             Page::Energy => Icon::Power,
             Page::Wifi | Page::ShareWifi => Icon::Network,
             Page::Processes => Icon::Perf,
-            Page::Clips | Page::Tiles | Page::Layout => Icon::Launcher,
+            Page::Clips | Page::Server | Page::Tiles | Page::Layout => Icon::Launcher,
             Page::Widgets | Page::Place => Icon::Sun,
             Page::ManageCameras | Page::Camera(_) => Icon::Cameras,
             Page::Services => Icon::Homebrew,
@@ -934,8 +942,8 @@ impl Page {
                     open("Selection", Page::Clips).hint("Choose which videos play and in which order."),
                     pref("shuffle", false, "Shuffle").hint("Plays videos in random order."),
                     local("speed", "1", "Playback Speed", &speeds).hint("If videos stutter, choose Normal."),
-                    Row::new("Video Source", Show::Field(st.pref("catalog", "")), Do::EditPref("catalog"))
-                        .hint("Address of a catalog.json on your own server. Leave empty to use the videos stored on the TV."),
+                    Row::new("Your Own Server", Show::More(server_status(st)), Do::Open(Page::Server))
+                        .hint("Photos and videos from a folder on a computer or NAS in your network."),
                 ]
             }
             Page::Layout => vec![
@@ -985,6 +993,21 @@ impl Page {
                         }
                         rows.append(&mut found);
                     }
+                }
+                rows
+            }
+            Page::Server => {
+                let address = st.pref("catalog", "");
+                let hint = match &st.source {
+                    Source::Failed(problem) if !address.is_empty() => problem.text().1,
+                    Source::Found { .. } => "Plays in place of what is stored on the TV.",
+                    _ => "Address of the folder, for example 192.168.0.20:8080/pictures. Scan the code for a guide.",
+                };
+                let mut rows = vec![Row::new("Address", Show::Field(address.clone()), Do::EditPref("catalog")).hint(hint)];
+                if !address.is_empty() {
+                    rows.push(Row::new("Status", Show::Info(server_status(st)), Do::Nothing).hint(hint));
+                    rows.push(act("Check Again", Do::ReadServer).hint("Also finds files you have added."));
+                    rows.push(act("Remove Server", Do::ClearPref("catalog")).hint("Goes back to what is stored on the TV."));
                 }
                 rows
             }
@@ -1129,6 +1152,27 @@ impl Page {
     }
 }
 
+/// What the user's server has to offer, or what is wrong with it.
+fn server_status(st: &State) -> String {
+    let some = |n: usize, one: &str, many: &str| match n {
+        0 => None,
+        1 => Some(tr(one).to_owned()),
+        n => Some(fill(many, &[&n.to_string()])),
+    };
+    match &st.source {
+        _ if st.pref("catalog", "").is_empty() => tr("Off").into(),
+        Source::None | Source::Reading => tr("Searching …").into(),
+        Source::Failed(problem) => tr(problem.text().0).into(),
+        Source::Found { videos, photos } => {
+            let found = [
+                some(*videos, "1 video", "{} videos"),
+                some(*photos, "1 photo", "{} photos"),
+            ];
+            found.into_iter().flatten().collect::<Vec<_>>().join(", ")
+        }
+    }
+}
+
 /// The place chosen for the weather.
 fn place_name(st: &State) -> String {
     match st.pref("weatherPlace", "") {
@@ -1216,6 +1260,7 @@ pub fn all() -> Vec<Page> {
         Remote,
         Wifi,
         Processes,
+        Server,
         Tiles,
         ManageCameras,
         Camera(None),
@@ -1284,6 +1329,25 @@ mod tests {
             "the chosen one is there only once"
         );
         assert_eq!(place_name(&st), "Paris");
+    }
+
+    #[test]
+    fn the_server_page_says_how_it_went() {
+        let mut st = State::default();
+        assert_eq!(Page::Server.rows(&st).len(), 1);
+        st.prefs
+            .insert("catalog".into(), Value::Str("nas/tv".into()));
+        let mut status = |source| {
+            st.source = source;
+            Page::Server.rows(&st)[1].show.clone()
+        };
+        let found = Source::Found {
+            videos: 1,
+            photos: 30,
+        };
+        assert_eq!(status(found), Show::Info("1 video, 30 photos".into()));
+        let missing = Source::Failed(crate::source::Problem::Missing);
+        assert_eq!(status(missing), Show::Info("Folder Not Found".into()));
     }
 
     #[test]

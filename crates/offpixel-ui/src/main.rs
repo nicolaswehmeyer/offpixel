@@ -10,14 +10,17 @@
 //!   widgets    clock, date and weather
 
 mod gfx;
+mod hand;
 mod home;
 mod keyboard;
 mod lang;
 mod menu;
 mod net;
 mod pages;
+mod photo;
 mod sdl;
 mod setup;
+mod source;
 mod wall;
 mod widgets;
 
@@ -64,6 +67,8 @@ pub enum Request {
     ScreenOff,
     StartSaver,
     Restart,
+    /// Look at the user's server again.
+    ReadServer,
 }
 
 enum Input {
@@ -147,6 +152,7 @@ struct App {
     saver_mix: Spring,
     last_input: Instant,
     pointer: Option<(f32, f32)>,
+    hand: hand::Hand,
     caption: Instant,
     held: Option<Instant>,
     opening: Option<Opening>,
@@ -225,7 +231,7 @@ fn main() {
         while got {
             let bytes: [u8; 64] = unsafe { std::mem::transmute(event) };
             if let Some(input) = decode(&bytes) {
-                app.input(input);
+                app.remote(input);
             }
             got = unsafe { sdl::SDL_PollEvent(ptr) != 0 };
         }
@@ -320,6 +326,7 @@ impl App {
             saver_mix: Spring::default(),
             last_input: now,
             pointer: None,
+            hand: hand::Hand::default(),
             caption: now,
             held: None,
             opening: None,
@@ -388,6 +395,23 @@ impl App {
     }
 
     // ---- input ------------------------------------------------------------------------------------
+
+    /// Everything the remote does arrives here.
+    fn remote(&mut self, input: Input) {
+        let pointed = self.hand.points();
+        let turn = self.hand.turn(&input, Instant::now());
+        if self.hand.points() != pointed {
+            unsafe { sdl::SDL_webOSCursorVisibility(!pointed as i32) };
+        }
+        match turn {
+            hand::Turn::Take => self.input(input),
+            hand::Turn::Ignore => {}
+            hand::Turn::Ok => {
+                self.input(Input::Down(Key::Ok, false));
+                self.input(Input::Up(Key::Ok));
+            }
+        }
+    }
 
     fn input(&mut self, input: Input) {
         self.last_input = Instant::now();
@@ -502,6 +526,11 @@ impl App {
             Some(Request::StartSaver) => self.start_saver(),
             // The daemon sees the stock home come forward and starts us again.
             Some(Request::Restart) => std::process::exit(0),
+            Some(Request::ReadServer) => {
+                self.catalog = ("-".into(), String::new());
+                self.applied.clear();
+                self.apply_prefs();
+            }
         }
     }
 
@@ -588,8 +617,12 @@ impl App {
                 }
                 self.dirty = true;
             }
-            Msg::Catalog(v, live) => {
-                let url = self.catalog.0.clone();
+            Msg::Source(source) => {
+                self.st.source = source;
+                self.menu.refresh(&self.st);
+                self.dirty = true;
+            }
+            Msg::Catalog(v, url, live) => {
                 let known = self.wall.clips().len();
                 self.wall.set_catalog(&v, &url);
                 self.applied.clear();
@@ -687,6 +720,8 @@ impl App {
                 if front && !self.focused {
                     self.leave_overlays();
                     self.last_input = Instant::now();
+                    // The pointer comes back wherever it was; that must not choose an app.
+                    self.hand.rest(Instant::now());
                     self.net.get("/inputs");
                 }
                 // Nothing or the stock home in front is a stopover on the way to us. Keep drawing then:
@@ -1242,7 +1277,11 @@ impl App {
                 80.0 + dx,
                 H - 84.0 - dy,
                 Align::Left,
-                &clip.name,
+                if source::is_camera_name(&clip.name) {
+                    &clip.category
+                } else {
+                    &clip.name
+                },
                 name,
             );
         }
