@@ -2,7 +2,7 @@
 //! Measures and behaviour are those of Settings in tvOS 27; what the rows are is decided in `pages`.
 
 use crate::gfx::{rect, rgb, Align, Color, Gfx, Icon, Spring, Style, Tex, BLACK, H, W, WHITE};
-use crate::home::Look;
+use crate::home::{Look, Material};
 use crate::keyboard::Keyboard;
 use crate::lang::tr;
 use crate::net::{encode, Net};
@@ -1176,30 +1176,32 @@ fn draw_layout(g: &Gfx, look: Look) {
     let screen = rect(TILE.x, TILE.mid() - H * k / 2.0, TILE.w, H * k);
     g.shadow(screen.down(20.0), 30.0, 48, BLACK.a(0.4));
     g.round(screen, 30.0, rgb(0x3b4c68));
-    for i in 0..2 * look.grid.cols {
-        let (x, y) = look.grid.slot(i);
-        let r = rect(
-            screen.x + x * k,
-            screen.y + y * k,
-            look.grid.w * k,
-            look.grid.h * k,
-        );
-        if look.shelves && i % look.grid.cols == 0 {
-            let shelf = rect(
-                r.x,
-                r.y,
-                screen.right() - 2.0 * (r.x - screen.x) - screen.x,
-                r.h,
+    g.clipped(screen, || {
+        for i in 0..2 * look.grid.cols {
+            let (x, y) = look.grid.slot(i);
+            let r = rect(
+                screen.x + x * k,
+                screen.y + y * k,
+                look.grid.w * k,
+                look.grid.h * k,
             );
-            g.round(shelf.grow(7.0), 13.0, BLACK.a(0.28));
+            if look.glass != Material::None && i == 0 {
+                let shelf = rect(
+                    r.x,
+                    r.y,
+                    screen.right() - 2.0 * (r.x - screen.x) - screen.x,
+                    r.h,
+                );
+                g.continuous(shelf.grow(11.0), 26.0, WHITE.a(0.2));
+            }
+            let first = i == 0;
+            let r = r.grow(if first { 3.0 } else { 0.0 });
+            g.round(r, 7.0, WHITE.a(if first { 0.95 } else { 0.4 }));
+            let name = rect(r.x + r.w * 0.25, r.y + r.h + 9.0, r.w * 0.5, 4.0);
+            let shown = if first { look.names.1 } else { look.names.0 };
+            g.round(name, 2.0, WHITE.a(0.7 * shown));
         }
-        let first = i == 0;
-        let r = r.grow(if first { 3.0 } else { 0.0 });
-        g.round(r, 7.0, WHITE.a(if first { 0.95 } else { 0.4 }));
-        let name = rect(r.x + r.w * 0.25, r.y + r.h + 9.0, r.w * 0.5, 4.0);
-        let shown = if first { look.names.1 } else { look.names.0 };
-        g.round(name, 2.0, WHITE.a(0.7 * shown));
-    }
+    });
 }
 
 const LEVELS: [Color; 3] = [GREEN, ORANGE, RED];

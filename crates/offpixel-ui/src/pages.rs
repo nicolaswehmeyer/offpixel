@@ -950,7 +950,10 @@ impl Page {
                 local("tileSize", "medium", "Tile Size", &[("small", "Small"), ("medium", "Medium"), ("large", "Large")])
                     .hint("Seven, six or five apps in a row."),
                 local("tileNames", "focus", "App Names", &[("focus", "When Selected"), ("always", "All Apps"), ("off", "Off")]),
-                pref("shelves", true, "Row Background").hint("The dark glass behind each row."),
+                local("tilePlace", "low", "Position", &[("low", "Bottom"), ("middle", "Middle")])
+                    .hint("Bottom leaves most of the picture free. More rows follow when you press Down."),
+                local("glass", if st.flag("shelves", true) { "frosted" } else { "off" }, "Glass", &[("frosted", "Frosted"), ("clear", "Transparent"), ("off", "Off")])
+                    .hint("What the first row of apps stands on."),
             ],
             Page::Widgets => vec![
                 pref("widgetClock", false, "Clock").hint("A large clock beside date and weather."),

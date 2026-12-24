@@ -75,6 +75,8 @@ pub struct Wall {
     next: Option<(String, Tex)>,
     /// Blurred stand-in of the newest still, for panels that cover the screen.
     pub backdrop: Option<Tex>,
+    /// The newest still as it looks through frosted glass, until somebody takes it.
+    pub frost: Option<Tex>,
     asked: String,
     remaining: f32,
     duration: f32,
@@ -107,6 +109,7 @@ impl Wall {
             below: None,
             next: None,
             backdrop: None,
+            frost: None,
             asked: String::new(),
             remaining: f32::MAX,
             duration: 0.0,
@@ -203,6 +206,13 @@ impl Wall {
         self.order.len() < 2 && self.is_photo()
     }
 
+    /// Only the stills of the clip on screen and of the one after it are of use.
+    fn expects(&self, id: &str) -> bool {
+        let n = self.order.len().max(1);
+        let mut near = [self.at, (self.at + 1) % n].into_iter();
+        near.any(|i| self.order.get(i).is_some_and(|c| self.clips[*c].id == id))
+    }
+
     fn has_no_still(&self) -> bool {
         self.clip().is_some_and(|c| c.poster.is_empty())
     }
@@ -214,6 +224,11 @@ impl Wall {
     /// Exported window the video plane is bound to.
     pub fn window(&self) -> &str {
         &self.window
+    }
+
+    /// A video is running, with nothing of ours on top of it.
+    pub fn plays(&self) -> bool {
+        self.phase == Phase::Play
     }
 
     pub fn is_on(&self) -> bool {
@@ -335,10 +350,15 @@ impl Wall {
         if self.asked == id {
             self.asked.clear();
         }
+        // Asked for before the selection changed. It would push out the one we wait for.
+        if !self.expects(id) {
+            return;
+        }
         match img {
             Some(img) => {
                 self.failed = 0;
                 self.backdrop = Some(gfx.upload(&img.backdrop()));
+                self.frost = Some(gfx.upload(&img.frost()));
                 self.next = Some((id.into(), gfx.upload(&img)));
             }
             // The next photo gets its turn, unless none can be read.
@@ -529,6 +549,17 @@ mod tests {
         w.set_catalog(&catalog(&[]), "");
         w.arrange(&[], &[], false);
         assert_eq!(w.phase, Phase::Off);
+    }
+
+    #[test]
+    fn a_still_that_comes_too_late_is_not_wanted() {
+        let mut w = wall();
+        w.set_catalog(&catalog(&["a", "b", "c", "d"]), "http://h/catalog.json");
+        w.arrange(&[], &[], false);
+        w.start();
+        assert!(w.expects("a") && w.expects("b") && !w.expects("c"));
+        w.arrange(&[], &["a".into(), "b".into()], false);
+        assert!(w.expects("c") && w.expects("d") && !w.expects("a"));
     }
 
     #[test]

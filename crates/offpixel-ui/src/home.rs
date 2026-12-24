@@ -2,7 +2,9 @@
 //! context menu of a tile. Measures follow the HIG's six-column tvOS grid (260 pt columns, 40 pt
 //! gutters, 80/60 pt safe area).
 
-use crate::gfx::{self, rect, rgb, Align, Gfx, Icon, Spring, Style, Tex, BLACK, H, W, WHITE};
+use crate::gfx::{
+    self, rect, rgb, Align, Corner, Gfx, Icon, Spring, Style, Tex, BLACK, H, W, WHITE,
+};
 use crate::lang::tr;
 use crate::menu::{highlight, switch};
 use crate::net::Net;
@@ -22,10 +24,12 @@ pub struct Grid {
     pub h: f32,
     top: f32,
     pitch: f32,
+    pub low: bool,
 }
 
 impl Grid {
-    pub fn new(cols: usize) -> Grid {
+    /// `low` leaves the picture above to itself and lets the second row only peek in, as tvOS does.
+    pub fn new(cols: usize, low: bool) -> Grid {
         let w = ((W - 2.0 * LEFT + GUTTER) / cols as f32 - GUTTER).round();
         let h = (w * 146.0 / 260.0).round();
         let pitch = h + 98.0;
@@ -33,7 +37,12 @@ impl Grid {
             cols,
             w,
             h,
-            top: 964.0 - h - pitch,
+            top: if low {
+                H - 36.0 - pitch
+            } else {
+                964.0 - h - pitch
+            },
+            low,
             pitch,
         }
     }
@@ -47,34 +56,72 @@ impl Grid {
     }
 }
 
+/// What the first row stands on.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Material {
+    None,
+    Clear,
+    Frosted,
+}
+
 /// How the user wants the tiles.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Look {
     pub grid: Grid,
     /// Opacity of a name whose tile does not have the focus, and of one whose tile has.
     pub names: (f32, f32),
-    pub shelves: bool,
+    pub glass: Material,
+}
+
+/// Weights the lower part a little, so that names stay readable on any picture. Shifted by (x, y).
+fn shade(g: &Gfx, x: f32, y: f32, low: bool) {
+    let (from, dark) = if low { (640.0, 0.34) } else { (300.0, 0.5) };
+    g.fade_down(rect(x, y + from, W, H - from), BLACK.a(dark));
+}
+
+/// Dark glass for a list on top of everything else.
+fn card(g: &Gfx, r: Rect, radius: f32, behind: &[(&Tex, f32)]) {
+    if behind.is_empty() {
+        g.round(r, radius, rgb(0x232327).a(0.985));
+    } else {
+        let dark = |_: f32, _: f32| g.fill(rect(0.0, 0.0, W, H), rgb(0x17171a).a(0.62));
+        g.frosted(r, Corner::Round(radius), behind, 0.05, dark);
+    }
+    g.rim(r, radius, WHITE.a(0.3));
 }
 
 impl Look {
     pub fn read(st: &State) -> Look {
         Look {
-            grid: Grid::new(match st.pref("tileSize", "medium").as_str() {
-                "large" => 5,
-                "small" => 7,
-                _ => 6,
-            }),
+            grid: Grid::new(
+                match st.pref("tileSize", "medium").as_str() {
+                    "large" => 5,
+                    "small" => 7,
+                    _ => 6,
+                },
+                st.pref("tilePlace", "low") == "low",
+            ),
             names: match st.pref("tileNames", "focus").as_str() {
                 "always" => (0.72, 1.0),
                 "off" => (0.0, 0.0),
                 _ => (0.0, 1.0),
             },
-            shelves: st.flag("shelves", true),
+            glass: match st.pref("glass", "").as_str() {
+                "clear" => Material::Clear,
+                "frosted" => Material::Frosted,
+                // Before 0.11.0 there was only a switch.
+                "" if st.flag("shelves", true) => Material::Frosted,
+                _ => Material::None,
+            },
         }
     }
 }
 
-pub const TILE_R: f32 = 22.0;
+/// Corners of a tile, for one as wide as those of tvOS.
+pub const TILE_R: f32 = 41.0;
+/// The glass behind the first row reaches this far beyond its tiles, and its corners take up this much of its sides.
+const SHELF: f32 = 39.0;
+const SHELF_R: f32 = 94.0;
 /// How much a focused tile grows: 250 to 306 pixels on the home screen of tvOS 27.
 pub const LIFT: f32 = 0.225;
 /// How fast, also as measured there: half of it within 60 ms, all of it after a quarter of a second.
@@ -407,7 +454,7 @@ impl Home {
     pub fn warm(&mut self, g: &Gfx, st: &State) {
         self.fill_panel(st);
         self.panel.x = 0.004;
-        self.draw_panel(g, st);
+        self.draw_panel(g, st, &[]);
         self.panel.x = 0.0;
     }
 
@@ -683,8 +730,18 @@ impl Home {
         }
         self.camera_ready = slow.is_some();
         // The row above the focused one stays in view.
-        self.scroll.to =
-            (self.at / self.look.grid.cols).saturating_sub(1) as f32 * self.look.grid.pitch;
+        let row = self.at / self.look.grid.cols;
+        self.scroll.to = match self.look.grid {
+            Grid { low: true, .. } if row == 0 => 0.0,
+            // The focused row stands a little below the middle, with its neighbours around it.
+            Grid {
+                low: true,
+                top,
+                pitch,
+                ..
+            } => top + row as f32 * pitch - 540.0,
+            Grid { pitch, .. } => row.saturating_sub(1) as f32 * pitch,
+        };
         busy |= self.scroll.step(dt, 0.35);
         self.pill.to = f32::from(self.zone == Zone::Pill);
         busy |= self.pill.step(dt, 0.25);
@@ -729,28 +786,51 @@ impl Home {
         }
     }
 
-    pub fn draw(&mut self, g: &Gfx, st: &State, art: &HashMap<String, Tex>, clock: &str) {
+    /// `behind` is what lies behind glass, see `Gfx::frosted`; nothing if that is not known.
+    pub fn draw(
+        &mut self,
+        g: &Gfx,
+        st: &State,
+        art: &HashMap<String, Tex>,
+        clock: &str,
+        behind: &[(&Tex, f32)],
+    ) {
         self.hits.clear();
-        // Weight the lower part so shelves and labels stay readable on any clip.
-        g.fill(rect(0.0, 0.0, W, H), BLACK.a(0.08));
-        g.fade_down(rect(0.0, 260.0, W, H - 260.0), BLACK.a(0.72));
+        let low = self.look.grid.low;
+        shade(g, 0.0, 0.0, low);
+        if low {
+            // Further rows take the whole screen; the picture steps back behind them.
+            let back = (self.scroll.x / 400.0).clamp(0.0, 1.0);
+            for (picture, a) in behind {
+                g.image(picture, rect(0.0, 0.0, W, H), a * back);
+            }
+            g.fill(rect(0.0, 0.0, W, H), BLACK.a(0.25 * back));
+        }
 
         // Before the tiles, which its shade must not dim.
         widgets::draw(g, st, crate::local_time(), clock, self.headroom());
 
         // Rows on their way out at the top make room for the clock.
         let shown = |y: f32| ((y - 130.0) / 150.0).clamp(0.0, 1.0);
-        let Look {
-            grid,
-            names,
-            shelves,
-        } = self.look;
-        for row in 0..self.tiles.len().div_ceil(grid.cols) {
-            let y = grid.top + row as f32 * grid.pitch - self.scroll.x;
-            let alpha = shown(y) * f32::from(shelves);
-            let shelf = rect(LEFT - 26.0, y - 24.0, W - 2.0 * LEFT + 52.0, grid.h + 48.0);
-            g.shadow(shelf.down(12.0), 40.0, 30, BLACK.a(0.28 * alpha));
-            g.round(shelf, 40.0, rgb(0x26262b).a(0.42 * alpha));
+        let Look { grid, names, glass } = self.look;
+        let y = grid.top - self.scroll.x;
+        let shelf = rect(LEFT, y, W - 2.0 * LEFT, grid.h).grow(SHELF);
+        if glass != Material::None && !self.tiles.is_empty() {
+            g.faded(shown(y), || {
+                match glass {
+                    Material::Frosted if !behind.is_empty() => {
+                        g.continuous(shelf.grow(1.0), SHELF_R, BLACK.a(0.2));
+                        let corner = Corner::Continuous(SHELF_R);
+                        g.frosted(shelf, corner, behind, 0.12, |x, y| shade(g, x, y, low));
+                    }
+                    Material::Frosted => g.continuous(shelf, SHELF_R, rgb(0x3a3a40).a(0.5)),
+                    _ => {
+                        g.continuous(shelf, SHELF_R, WHITE.a(0.09));
+                        g.lens(shelf, SHELF_R, WHITE.a(0.13));
+                    }
+                }
+                g.edge(shelf, SHELF_R, WHITE.a(0.25));
+            });
         }
         // Ascending focus, so the lifting tile lies on top of its neighbours.
         let mut order: Vec<&Tile> = self.tiles.iter().collect();
@@ -763,10 +843,11 @@ impl Home {
                 continue;
             }
             let r = self.tile_pose(t);
+            let corner = TILE_R * r.w / 250.0;
             if f > 0.0 {
                 g.shadow(
                     r.down(6.0 + 14.0 * f),
-                    TILE_R * r.w / grid.w,
+                    corner * 0.7,
                     34,
                     BLACK.a(0.62 * f * alpha),
                 );
@@ -775,7 +856,7 @@ impl Home {
                 // The picture carries a transparent pixel on each side; see `Image::round`.
                 Some(a) => g.image(a, r.grow(r.w / (a.w - 2.0)), alpha),
                 None => {
-                    g.round(r, TILE_R * r.w / grid.w, rgb(app.tint).a(alpha));
+                    g.continuous(r, corner, rgb(app.tint).a(alpha));
                     g.text_fit(
                         Style::BodyEm,
                         r.x + r.w / 2.0,
@@ -787,21 +868,29 @@ impl Home {
                     );
                 }
             }
+            // Light from above, stronger on the one in front.
+            g.edge(r, corner, WHITE.a((0.2 + 0.16 * f) * alpha));
             let name = names.0 + (names.1 - names.0) * f;
-            g.text_fit(
-                Style::Body,
-                t.x.x + grid.w / 2.0,
-                t.y.x - self.scroll.x + grid.h + 45.0,
-                Align::Center,
-                // Only a name that stands alone may be wider than its tile.
-                if names.0 > 0.0 {
-                    grid.w + 24.0
-                } else {
-                    2.0 * grid.w
-                },
-                &app.name,
-                WHITE.a(name * alpha),
-            );
+            // Below the glass, not on its edge.
+            let first = 1.0 - ((t.y.x - grid.top) / grid.pitch).clamp(0.0, 1.0);
+            let below = 45.0 + 18.0 * first * f32::from(glass != Material::None);
+            let ink = name * alpha;
+            for (down, c) in [(1.5, BLACK.a(0.45 * ink)), (0.0, WHITE.a(ink))] {
+                g.text_fit(
+                    Style::Body,
+                    t.x.x + grid.w / 2.0,
+                    t.y.x - self.scroll.x + grid.h + below + down,
+                    Align::Center,
+                    // Only a name that stands alone may be wider than its tile.
+                    if names.0 > 0.0 {
+                        grid.w + 24.0
+                    } else {
+                        2.0 * grid.w
+                    },
+                    &app.name,
+                    c,
+                );
+            }
         }
         // One clock is enough.
         let clock = if st.flag("widgetClock", false) {
@@ -809,15 +898,15 @@ impl Home {
         } else {
             clock
         };
-        self.draw_pill(g, clock);
+        self.draw_pill(g, clock, behind);
         if st.offline {
             self.draw_offline(g);
         }
-        self.draw_panel(g, st);
-        self.draw_context(g, st);
+        self.draw_panel(g, st, behind);
+        self.draw_context(g, st, behind);
     }
 
-    fn draw_pill(&mut self, g: &Gfx, clock: &str) {
+    fn draw_pill(&mut self, g: &Gfx, clock: &str, behind: &[(&Tex, f32)]) {
         let f = self.pill.x;
         let time = g.text_width(Style::BodyEm, clock);
         let gap = if clock.is_empty() { 0.0 } else { 18.0 };
@@ -827,7 +916,16 @@ impl Home {
         self.pill_rect = r;
         let r = r.grow(2.0 * f);
         g.shadow(r.down(8.0 + 6.0 * f), 34.0, 26, BLACK.a(0.30 + 0.15 * f));
-        g.round(r, r.h / 2.0, rgb(0x2a2a30).a(0.55).mix(WHITE.a(0.96), f));
+        if self.look.glass == Material::Clear {
+            g.round(r, r.h / 2.0, WHITE.a(0.13));
+        } else if behind.is_empty() {
+            g.round(r, r.h / 2.0, rgb(0x2a2a30).a(0.55));
+        } else {
+            let corner = Corner::Round(r.h / 2.0);
+            g.frosted(r, corner, behind, 0.08, |_, _| ());
+        }
+        g.rim(r, r.h / 2.0, WHITE.a(0.5));
+        g.round(r, r.h / 2.0, WHITE.a(0.96 * f));
         let ink = WHITE.mix(BLACK, f);
         g.text(
             Style::BodyEm,
@@ -852,7 +950,7 @@ impl Home {
         g.text(Style::Body, r.x + 70.0, r.mid(), Align::Left, text, WHITE);
     }
 
-    fn draw_panel(&mut self, g: &Gfx, st: &State) {
+    fn draw_panel(&mut self, g: &Gfx, st: &State, behind: &[(&Tex, f32)]) {
         let t = self.panel.x;
         if t <= 0.002 {
             return;
@@ -878,8 +976,7 @@ impl Home {
         let scale = (0.55 + 0.45 * t, 0.35 + 0.65 * t);
         g.group((t * 1.6).min(1.0), scale, origin, || {
             g.shadow(r.down(24.0), 36.0, 52, BLACK.a(0.5));
-            g.round(r, 36.0, rgb(0x232327).a(0.985));
-            g.rim(r, 36.0, WHITE.a(0.20));
+            card(g, r, 36.0, behind);
             let mut y = r.y + 14.0;
             for (i, e) in self.entries.iter().enumerate() {
                 if *e == Entry::Line {
@@ -952,7 +1049,7 @@ impl Home {
         }
     }
 
-    fn draw_context(&mut self, g: &Gfx, st: &State) {
+    fn draw_context(&mut self, g: &Gfx, st: &State, behind: &[(&Tex, f32)]) {
         let t = self.context.x;
         if t <= 0.002 {
             return;
@@ -960,7 +1057,10 @@ impl Home {
         let labels = self.context_labels(st);
         let tile = &self.tiles[self.at];
         let (w, h) = (470.0, 24.0 + labels.len() as f32 * 72.0);
-        let (cx, bottom) = (tile.x.x + self.look.grid.w / 2.0, tile.y.x - 26.0);
+        let (cx, bottom) = (
+            tile.x.x + self.look.grid.w / 2.0,
+            tile.y.x - self.scroll.x - 26.0,
+        );
         let r = rect((cx - w / 2.0).clamp(40.0, W - 40.0 - w), bottom - h, w, h);
         let mut hits = Vec::new();
         g.group(
@@ -969,8 +1069,7 @@ impl Home {
             (cx, bottom),
             || {
                 g.shadow(r.down(20.0), 32.0, 44, BLACK.a(0.5));
-                g.round(r, 32.0, rgb(0x232327).a(0.985));
-                g.rim(r, 32.0, WHITE.a(0.18));
+                card(g, r, 32.0, behind);
                 for (i, label) in labels.iter().enumerate() {
                     let row = rect(r.x + 12.0, r.y + 12.0 + i as f32 * 72.0, r.w - 24.0, 72.0);
                     let on = f32::from(i == self.context_at);

@@ -105,7 +105,7 @@ mod tests {
         const SAME: &str =
             "Name Apps System Homebrew Gamma CPU DNS Internet Firmware Offpixel Gateway eARC \
             Real Motion FILMMAKER AI Super LG Quick Live Status Videos \
-            AirPlay Apple Screen Layout Celsius Fahrenheit Widgets Ethernet";
+            AirPlay Apple Screen Position Transparent Layout Celsius Fahrenheit Widgets Ethernet";
         let st = crate::pages::State::default();
         for page in crate::pages::all() {
             for row in page.rows(&st) {

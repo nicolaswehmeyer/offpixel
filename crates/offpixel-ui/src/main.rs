@@ -10,6 +10,7 @@
 //!   widgets    clock, date and weather
 
 mod gfx;
+mod glass;
 mod hand;
 mod home;
 mod keyboard;
@@ -134,6 +135,7 @@ struct App {
     net: Net,
     st: State,
     wall: wall::Wall,
+    glass: glass::Glass,
     home: home::Home,
     menu: menu::Menu,
     art: HashMap<String, Tex>,
@@ -226,7 +228,8 @@ fn main() {
         let mut got = if busy {
             unsafe { sdl::SDL_PollEvent(ptr) != 0 }
         } else {
-            unsafe { sdl::SDL_WaitEventTimeout(ptr, 200) != 0 }
+            let nap = if app.glass.fades() { 90 } else { 200 };
+            unsafe { sdl::SDL_WaitEventTimeout(ptr, nap) != 0 }
         };
         while got {
             let bytes: [u8; 64] = unsafe { std::mem::transmute(event) };
@@ -244,8 +247,10 @@ fn main() {
         } else {
             1.0 / 60.0
         };
+        let passed = last.elapsed().as_secs_f32().min(0.25);
         last = Instant::now();
         busy = app.step(dt);
+        app.dirty |= app.step_glass(passed);
         if app.front && (busy || std::mem::take(&mut app.dirty)) {
             gfx.begin();
             app.draw(&gfx);
@@ -291,6 +296,7 @@ impl App {
         let mut app = App {
             dir: dir.into(),
             greeted: false,
+            glass: glass::Glass::new(net.clone()),
             wall: wall::Wall::new(net.clone(), &format!("{dir}/wallpapers"), &gfx.window),
             home: home::Home::new(net.clone()),
             menu: menu::Menu::new(net.clone()),
@@ -376,7 +382,7 @@ impl App {
         let own = format!("{}/tiles/{}", self.base, app.id.replace(':', "-"));
         let ground = Some(rgb(app.tint));
         for (kind, file, size, radius, ground) in [
-            ("", ".png", small, home::TILE_R * k, ground),
+            ("", ".png", small, home::TILE_R * k * grid.w / 250.0, ground),
             ("open:", ".png", large, OPEN_R, ground),
             ("logo:", "-logo.png", large, 1.0, None),
         ] {
@@ -384,12 +390,17 @@ impl App {
             let (id, icons, has_icon) = (app.id.clone(), self.icons.clone(), !app.icon.is_empty());
             self.net.picture(&format!("art:{kind}{}", app.id), move || {
                 let img = match Image::load(&own) {
+                    Some(i) if kind.is_empty() => i.shrink(size.0, size.1).lit(),
                     Some(i) => i.shrink(size.0, size.1),
                     // Without an icon the name stands on the tile, as text.
                     None if !has_icon => return None,
                     None => Image::tile(icons.get(&id)?, ground, size.0, size.1),
                 };
-                Some(img.round(radius))
+                Some(if kind.is_empty() {
+                    img.continuous(radius)
+                } else {
+                    img.round(radius)
+                })
             });
         }
     }
@@ -608,6 +619,14 @@ impl App {
                         self.wall.picture(gfx, id, img);
                         self.ready = true;
                     }
+                    Some(("glass", _)) => {
+                        self.net.daemon("glass read");
+                        self.glass.answered();
+                        // The clip may have changed meanwhile; then its still knows better.
+                        if let Some(img) = img.filter(|_| self.wall.plays()) {
+                            self.glass.show(gfx.upload(&img));
+                        }
+                    }
                     Some((_, id)) => {
                         if let Some(img) = img {
                             self.art.insert(id.into(), gfx.upload(&img));
@@ -747,6 +766,12 @@ impl App {
                     // Do not wait for the next turn with what was missed.
                     self.weather_question.clear();
                 }
+            }
+            "glass" if rest.is_empty() => {}
+            "glass" => {
+                let path = rest.to_owned();
+                let load = move || Image::load(&path).map(|i| i.frost());
+                self.net.picture("glass:video", load);
             }
             "places" => {
                 self.st.places = pages::Places::read(rest);
@@ -1054,6 +1079,13 @@ impl App {
 
     // ---- frame ------------------------------------------------------------------------------------
 
+    /// The glass has a pace of its own, much slower than everything else.
+    fn step_glass(&mut self, passed: f32) -> bool {
+        let seen = self.front && self.focused && self.awake && !self.saver;
+        let live = seen && self.wall.plays() && self.camera.is_none() && self.menu.shown.x < 0.5;
+        self.glass.step(passed, live)
+    }
+
     /// Advance everything by `dt`. True while the picture changes.
     fn step(&mut self, dt: f32) -> bool {
         let now = local_clock();
@@ -1114,6 +1146,9 @@ impl App {
         if std::mem::take(&mut self.wall.changed) {
             self.caption = Instant::now();
             self.dirty = true;
+            if let Some(frost) = self.wall.frost.take() {
+                self.glass.show(frost);
+            }
         }
         let mut busy = moving | self.wall.animating();
         busy |= self.saver_mix.step(dt, if self.saver { 1.1 } else { 0.45 });
@@ -1174,7 +1209,12 @@ impl App {
         let menu = self.menu.shown.x;
         g.faded(1.0 - saver, || {
             if menu < 0.998 {
-                self.home.draw(g, &self.st, &self.art, &self.clock);
+                let behind = if self.wall.is_on() {
+                    self.glass.layers()
+                } else {
+                    Vec::new()
+                };
+                self.home.draw(g, &self.st, &self.art, &self.clock, &behind);
             }
             // Settings arrive slightly enlarged and settle, as on tvOS.
             let scale = 1.0 + 0.04 * (1.0 - menu);

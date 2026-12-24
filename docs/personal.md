@@ -20,7 +20,8 @@ The weather comes from [Open-Meteo](https://open-meteo.com) (CC BY 4.0), without
 front, and not at all while the widget is off. A TV does not know where it is. Under **Location** you can choose a city;
 until you do, [GeoJS](https://www.geojs.io) looks up which one your internet address belongs to. That can be the next large city.
 
-**Layout**, next to it, sets the size of the tiles, whether all apps show their names, and the dark glass behind the rows.
+**Layout**, next to it, sets the size of the tiles, whether all apps show their names, where they stand, and the
+glass behind the first row, frosted or clear.
 
 ## Startup logo
 

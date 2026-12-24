@@ -255,6 +255,7 @@ fn serve(ui: UnixStream, link: Link, player: Player) {
         match (words.next(), words.next(), words.next(), words.next()) {
             (Some("launch"), Some(id), None, _) => launch(id),
             (Some("update"), Some(what), None, _) => update::handle(what, &link),
+            (Some("glass"), what @ (None | Some("read")), None, _) => glass(what.is_some(), &link),
             (Some("screenoff"), None, _, _) => {
                 luna::call(
                     "luna://com.webos.service.tvpower/power/turnOffScreen",
@@ -276,6 +277,28 @@ fn serve(ui: UnixStream, link: Link, player: Player) {
     if link.detach(serial) {
         player.stop();
     }
+}
+
+/// A tiny picture of the running video, for the UI's frosted glass; `done` removes it again. The UI has no rights to ask
+/// webOS for one.
+fn glass(done: bool, link: &Link) {
+    const FILE: &str = "/tmp/offpixel-glass.jpg";
+    if done {
+        let _ = std::fs::remove_file(FILE);
+        return;
+    }
+    let link = link.clone();
+    std::thread::spawn(move || {
+        let payload = format!(
+            r#"{{"path":"{FILE}","method":"VIDEO","format":"JPG","width":240,"height":136}}"#
+        );
+        let reply = luna::call("luna://com.webos.service.capture/executeOneShot", &payload);
+        let taken = reply.and_then(|r| r.get("returnValue")?.as_bool()) == Some(true);
+        let open = std::fs::Permissions::from_mode(0o644);
+        if taken && std::fs::set_permissions(FILE, open).is_ok() {
+            link.send(&format!("glass {FILE}"));
+        }
+    });
 }
 
 /// Bring Offpixel up whenever the stock home becomes the foreground app, and free the video decoder as

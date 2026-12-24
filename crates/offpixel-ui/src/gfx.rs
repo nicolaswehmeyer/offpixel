@@ -345,6 +345,52 @@ impl Image {
         }
     }
 
+    /// A tile with light from above, so that a black one does not look like a hole.
+    pub fn lit(mut self) -> Image {
+        for (i, p) in self.px.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+            let y = (i / self.w as usize) as f32 / self.h as f32;
+            let light = 0.13 * (1.0 - y).powi(2);
+            let dark = 1.0 - 0.06 * y;
+            (0..3).for_each(|c| {
+                let v = p[c] as f32;
+                p[c] = ((v + (255.0 - v) * light) * dark) as u8;
+            });
+        }
+        self
+    }
+
+    /// This picture as it looks through frosted glass, small, because it is stretched over the screen.
+    pub fn frost(&self) -> Image {
+        const W: usize = 240;
+        const H: usize = 135;
+        let mut px = vec![[0f32; 3]; W * H];
+        let (sw, sh) = (self.w as usize, self.h as usize);
+        for (i, p) in px.iter_mut().enumerate() {
+            // A few samples each; the blur takes care of the rest.
+            for k in 0..4 {
+                let x = ((i % W) * 2 + k % 2) * sw / (2 * W);
+                let y = ((i / W) * 2 + k / 2) * sh / (2 * H);
+                let at = (y * sw + x) * 4;
+                (0..3).for_each(|c| p[c] += self.px[at + c] as f32 / 4.0);
+            }
+        }
+        for _ in 0..3 {
+            blur(&mut px, H, W, 1, 3);
+            blur(&mut px, W, 1, W, 3);
+        }
+        let px = px.iter().flat_map(|p| {
+            // Glass makes colours a little stronger.
+            let grey = (p[0] + p[1] + p[2]) / 3.0;
+            let [r, g, b] = p.map(|v| (grey + (v - grey) * 1.25 + 0.5).clamp(0.0, 255.0) as u8);
+            [r, g, b, 255]
+        });
+        Image {
+            w: W as i32,
+            h: H as i32,
+            px: px.collect(),
+        }
+    }
+
     /// A tile for an app that only brings an icon: its logo in the middle of its colour, or of nothing.
     /// Icons come with wide margins, some on a ground of their own; the tile then takes that colour.
     pub fn tile(icon: Image, ground: Option<Color>, w: i32, h: i32) -> Image {
@@ -447,6 +493,15 @@ impl Image {
     /// Cut antialiased round corners into the image itself. A transparent one-pixel margin lets the
     /// GPU's filter keep the edges smooth while the image scales.
     pub fn round(self, radius: f32) -> Image {
+        self.corners(radius, round_distance)
+    }
+
+    /// The same with continuous corners.
+    pub fn continuous(self, corner: f32) -> Image {
+        self.corners(corner, continuous_distance)
+    }
+
+    fn corners(self, radius: f32, distance: fn(f32, f32, f32, f32, f32) -> f32) -> Image {
         let (w, h) = (self.w + 2, self.h + 2);
         let mut px = vec![0u8; (w * h * 4) as usize];
         for y in 0..h {
@@ -456,7 +511,7 @@ impl Image {
                 let s = ((sy * self.w + sx) * 4) as usize;
                 let d = ((y * w + x) * 4) as usize;
                 px[d..d + 4].copy_from_slice(&self.px[s..s + 4]);
-                let dist = round_distance(
+                let dist = distance(
                     x as f32 + 0.5 - w as f32 / 2.0,
                     y as f32 + 0.5 - h as f32 / 2.0,
                     self.w as f32 / 2.0,
@@ -497,6 +552,19 @@ fn round_distance(x: f32, y: f32, hw: f32, hh: f32, r: f32) -> f32 {
     qx.max(0.0).hypot(qy.max(0.0)) + qx.max(qy).min(0.0) - r
 }
 
+/// The same for corners that begin gently, as Apple draws them; each takes up `c` pixels of its sides. The exponent fits
+/// the apps on the home screen of tvOS 27 to within half a pixel.
+fn continuous_distance(x: f32, y: f32, hw: f32, hh: f32, c: f32) -> f32 {
+    const N: f32 = 2.9;
+    let side = |v: f32, half: f32| ((v.abs() - half + c) / c).max(0.0).powf(N);
+    ((side(x, hw) + side(y, hh)).powf(1.0 / N) - 1.0) * c
+}
+
+pub enum Corner {
+    Continuous(f32),
+    Round(f32),
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum Shape {
     Fill,
@@ -504,6 +572,10 @@ enum Shape {
     Continuous,
     /// Hairline just inside the edge, lit from above.
     Rim,
+    /// The lit edge of glass with continuous corners: a fine line all around, a little brighter at the top.
+    Edge,
+    /// Light that gathers inside the edge of clear glass.
+    Lens,
     /// Gaussian-like falloff over this many pixels.
     Shadow(u32),
 }
@@ -519,7 +591,13 @@ pub struct Gfx {
     texts: RefCell<HashMap<TextKey, (Tex, u32)>>,
     fonts: RefCell<HashMap<Style, Ptr>>,
     layer: Tex,
+    /// Where frosted glass is put together, made when first needed.
+    bench: std::cell::OnceCell<Tex>,
+    /// What is being drawn to: the screen, or one of the two above.
+    target: Cell<Ptr>,
     premultiplied: u32,
+    /// Keeps of what is there only as much as the source covers.
+    stencil: u32,
     ramp: Tex,
     glow: Tex,
     alpha: Cell<f32>,
@@ -589,6 +667,9 @@ impl Gfx {
                 texts: RefCell::default(),
                 fonts: RefCell::default(),
                 layer,
+                bench: Default::default(),
+                target: Cell::new(std::ptr::null_mut()),
+                stencil: sdl::SDL_ComposeCustomBlendMode(1, 5, 1, 1, 5, 1),
                 premultiplied: sdl::SDL_ComposeCustomBlendMode(2, 6, 1, 2, 6, 1),
                 ramp,
                 glow,
@@ -653,11 +734,9 @@ impl Gfx {
             return draw();
         }
         unsafe {
-            sdl::SDL_SetRenderTarget(self.r, self.layer.ptr);
-            sdl::SDL_SetRenderDrawColor(self.r, 0, 0, 0, 0);
-            sdl::SDL_RenderClear(self.r);
+            self.draw_to(self.layer.ptr);
             draw();
-            sdl::SDL_SetRenderTarget(self.r, std::ptr::null_mut());
+            self.draw_to(std::ptr::null_mut());
             // What is in the layer is already multiplied by its alpha.
             sdl::SDL_SetTextureBlendMode(self.layer.ptr, self.premultiplied);
             let a = to_u8(alpha * self.alpha.get());
@@ -671,6 +750,85 @@ impl Gfx {
             );
             sdl::SDL_RenderCopyF(self.r, self.layer.ptr, std::ptr::null(), &dst);
         }
+    }
+
+    /// Draw to a texture, which is cleared for it, or back to the screen.
+    fn draw_to(&self, texture: Ptr) {
+        self.target.set(texture);
+        unsafe {
+            sdl::SDL_SetRenderTarget(self.r, texture);
+            if !texture.is_null() {
+                sdl::SDL_SetRenderDrawColor(self.r, 0, 0, 0, 0);
+                sdl::SDL_RenderClear(self.r);
+            }
+        }
+    }
+
+    /// Frosted glass: `behind` are blurred pictures of the whole screen with their opacity, of which the part below `r` is
+    /// shown. `tint` draws what lies between them and the glass, shifted by the given offset, and `white` brightens it.
+    pub fn frosted(
+        &self,
+        r: Rect,
+        corner: Corner,
+        behind: &[(&Tex, f32)],
+        white: f32,
+        tint: impl FnOnce(f32, f32),
+    ) {
+        let alpha = self.alpha.get();
+        if alpha < 0.002 || r.w <= 0.0 || r.h <= 0.0 {
+            return;
+        }
+        let bench = self.bench.get_or_init(|| Tex {
+            ptr: unsafe {
+                let (w, h) = (W as i32, H as i32);
+                sdl::SDL_CreateTexture(self.r, sdl::RGBA32, sdl::ACCESS_TARGET, w, h)
+            },
+            w: W,
+            h: H,
+        });
+        let before = self.target.get();
+        self.draw_to(bench.ptr);
+        self.alpha.set(1.0);
+        // One pixel around it for soft edges.
+        let (x, y) = (1.0 - r.x, 1.0 - r.y);
+        for (picture, a) in behind {
+            self.copy(picture, None, rect(x, y, W, H), WHITE.a(*a));
+        }
+        tint(x, y);
+        let whole = rect(0.0, 0.0, r.w + 2.0, r.h + 2.0);
+        self.fill(whole, WHITE.a(white));
+        let (shape, radius) = match corner {
+            Corner::Continuous(c) => (Shape::Continuous, c),
+            Corner::Round(c) => (Shape::Fill, c),
+        };
+        self.nine(shape, rect(1.0, 1.0, r.w, r.h), radius, WHITE, self.stencil);
+        self.alpha.set(alpha);
+        self.target.set(before);
+        unsafe {
+            sdl::SDL_SetRenderTarget(self.r, before);
+            sdl::SDL_SetTextureBlendMode(bench.ptr, self.premultiplied);
+            let a = to_u8(alpha);
+            sdl::SDL_SetTextureColorMod(bench.ptr, a, a, a);
+            sdl::SDL_SetTextureAlphaMod(bench.ptr, a);
+            let part = IRect {
+                x: 0,
+                y: 0,
+                w: whole.w as i32,
+                h: whole.h as i32,
+            };
+            let place = rect(r.x - 1.0, r.y - 1.0, part.w as f32, part.h as f32);
+            sdl::SDL_RenderCopyF(self.r, bench.ptr, &part, &place);
+        }
+    }
+
+    /// The light inside the edge of clear glass.
+    pub fn lens(&self, r: Rect, corner: f32, c: Color) {
+        self.nine(Shape::Lens, r, corner, c, sdl::BLEND);
+    }
+
+    /// The light on the edge of glass.
+    pub fn edge(&self, r: Rect, corner: f32, c: Color) {
+        self.nine(Shape::Edge, r, corner, c, sdl::BLEND);
     }
 
     /// Draw only what lies inside `r`, and inside every clip around this one.
@@ -714,22 +872,22 @@ impl Gfx {
 
     /// Rounded rectangle.
     pub fn round(&self, r: Rect, radius: f32, c: Color) {
-        self.nine(Shape::Fill, r, radius, c);
+        self.nine(Shape::Fill, r, radius, c, sdl::BLEND);
     }
 
     /// The same with continuous corners, which take up `corner` pixels of each side.
     pub fn continuous(&self, r: Rect, corner: f32, c: Color) {
-        self.nine(Shape::Continuous, r, corner, c);
+        self.nine(Shape::Continuous, r, corner, c, sdl::BLEND);
     }
 
     /// The faint lit edge of a glass panel.
     pub fn rim(&self, r: Rect, radius: f32, c: Color) {
-        self.nine(Shape::Rim, r, radius, c);
+        self.nine(Shape::Rim, r, radius, c, sdl::BLEND);
     }
 
     /// Soft drop shadow; `blur` is how far it reaches.
     pub fn shadow(&self, r: Rect, radius: f32, blur: u32, c: Color) {
-        self.nine(Shape::Shadow(blur), r, radius, c);
+        self.nine(Shape::Shadow(blur), r, radius, c, sdl::BLEND);
     }
 
     /// Vertical fade from transparent (top) to `c` (bottom).
@@ -906,7 +1064,7 @@ impl Gfx {
         }
     }
 
-    fn nine(&self, shape: Shape, r: Rect, radius: f32, c: Color) {
+    fn nine(&self, shape: Shape, r: Rect, radius: f32, c: Color, blend: u32) {
         if c.3 * self.alpha.get() < 0.002 || r.w <= 0.0 || r.h <= 0.0 {
             return;
         }
@@ -921,6 +1079,7 @@ impl Gfx {
         let tex = shapes
             .entry((shape, radius as u32))
             .or_insert_with(|| bake_shape(self.r, shape, radius, margin));
+        unsafe { sdl::SDL_SetTextureBlendMode(tex.ptr, blend) };
         let corner = (tex.w - 2.0) / 2.0;
         let outer = r.grow(margin);
         let (cw, ch) = (corner.min(outer.w / 2.0), corner.min(outer.h / 2.0));
@@ -970,13 +1129,21 @@ fn bake_shape(r: Ptr, shape: Shape, radius: f32, margin: f32) -> Tex {
         match shape {
             Shape::Fill => (0.5 - d).clamp(0.0, 1.0),
             Shape::Continuous => {
-                let side = |v: f32| ((v.abs() - half + radius) / radius).max(0.0).powf(2.9);
-                let d = ((side(dx) + side(dy)).powf(1.0 / 2.9) - 1.0) * radius;
-                (0.5 - d).clamp(0.0, 1.0)
+                (0.5 - continuous_distance(dx, dy, half, half, radius)).clamp(0.0, 1.0)
             }
             Shape::Rim => {
                 let line = (0.5 - d).clamp(0.0, 1.0) * (d + 2.0).clamp(0.0, 1.0);
                 line * (0.55 - 0.45 * dy / half).clamp(0.0, 1.0)
+            }
+            Shape::Edge => {
+                let d = continuous_distance(dx, dy, half, half, radius);
+                let line = (0.5 - d).clamp(0.0, 1.0) * (d + 2.2).clamp(0.0, 1.0);
+                line * (0.88 - 0.12 * dy / half).clamp(0.0, 1.0)
+            }
+            Shape::Lens => {
+                let d = continuous_distance(dx, dy, half, half, radius);
+                let near = (1.0 + d / 16.0).clamp(0.0, 1.0);
+                (0.5 - d).clamp(0.0, 1.0) * near * near
             }
             Shape::Shadow(_) => {
                 let t = smooth(((margin - d) / (2.0 * margin)).clamp(0.0, 1.0));
