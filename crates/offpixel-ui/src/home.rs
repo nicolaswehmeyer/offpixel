@@ -881,10 +881,11 @@ impl Home {
             // Light from above, stronger on the one in front.
             g.edge(r, corner, WHITE.a((0.2 + 0.16 * f) * alpha));
             let name = names.0 + (names.1 - names.0) * f;
-            // Below the glass, not on its edge.
-            let first = 1.0 - ((t.y.x - grid.top) / grid.pitch).clamp(0.0, 1.0);
-            let below = 45.0 + 18.0 * first * f32::from(glass != Material::None);
-            let ink = name * alpha;
+            // Below the glass, not on its edge. Unless all names are wanted, the apps on the glass go without, as in tvOS.
+            let row = ((t.y.x - grid.top) / grid.pitch).clamp(0.0, 1.0);
+            let on_glass = (1.0 - row) * f32::from(glass != Material::None);
+            let below = 45.0 + 18.0 * on_glass;
+            let ink = name * alpha * if names.0 > 0.0 { 1.0 } else { 1.0 - on_glass };
             for (down, c) in [(1.5, BLACK.a(0.45 * ink)), (0.0, WHITE.a(ink))] {
                 g.text_fit(
                     Style::Body,

@@ -426,6 +426,7 @@ pub const TABLE: super::Table = &[
     ("What phones and computers show for this TV.", "So erscheint der Fernseher auf Smartphones und Computern."),
     ("What the first row of apps stands on.", "Worauf die erste App-Reihe steht."),
     ("When Selected", "Bei Auswahl"),
+    ("When Selected shows names from the second row on.", "„Bei Auswahl“ zeigt Namen erst ab der zweiten Reihe."),
     ("While a care mode is active, all picture settings are locked. Recommended: Off.", "Solange ein Pflegemodus aktiv ist, sind alle Bildeinstellungen gesperrt. Empfohlen: Aus."),
     ("Wi-Fi", "WLAN"),
     ("Wi-Fi Networks", "WLAN-Netzwerke"),

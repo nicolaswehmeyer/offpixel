@@ -14,7 +14,7 @@
   <a href="docs/recovery.md">If something goes wrong</a>
 </p>
 
-![Offpixel on an LG C1: clock, date and weather above two rows of apps, with the Earth moving behind them](docs/images/home.jpg)
+![Clock, date and weather above a row of apps on clear glass, with the Golden Gate Bridge at sunset behind them](docs/images/home.jpg)
 
 An LG OLED has a wonderful panel and a home screen full of promotions. Offpixel replaces that home screen. You turn the TV on
 and see your apps.
@@ -35,13 +35,13 @@ drawing when nothing on the screen moves.
 
 | | |
 |---|---|
-| ![Clock, weather and apps in front of the Moon](docs/images/moon.jpg) | ![Five large tiles in a row, without widgets, above the Namib desert](docs/images/large.jpg) |
-| Clock, date and weather stand right on the picture. | Or switch all of that off and make the apps larger. |
-| ![The settings page for the picture](docs/images/settings.jpg) | ![The screensaver, showing the Sun](docs/images/screensaver.jpg) |
-| The settings you need, without digging through LG's menus. | The same videos are the screensaver. |
+| ![The second row of apps, with the picture behind them blurred](docs/images/rows.jpg) | ![Five large tiles in a row, without widgets, above a snowy landscape](docs/images/large.jpg) |
+| The first row stands on clear glass. Go further down and the picture steps back. | Switch clock and weather off, or make the apps larger. |
+| ![The quick menu with inputs, brightness and night mode, above a canyon](docs/images/menu.jpg) | ![The screen saver, showing mountains](docs/images/screensaver.jpg) |
+| Inputs, brightness and night mode are one press away. | The same videos are the screen saver. |
 
-The videos are made from NASA footage and come with Offpixel if you want them. Your own photos and videos work too, stored on the TV or
-streamed [from a folder on your computer or NAS](docs/backgrounds.md).
+Offpixel comes with videos made from NASA footage, if you want them. Your own photos and videos work too, stored on the TV or streamed
+[from a folder on your computer or NAS](docs/backgrounds.md), as in the pictures above.
 
 ## What it can do
 

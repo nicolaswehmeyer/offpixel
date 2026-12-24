@@ -949,7 +949,8 @@ impl Page {
             Page::Layout => vec![
                 local("tileSize", "medium", "Tile Size", &[("small", "Small"), ("medium", "Medium"), ("large", "Large")])
                     .hint("Seven, six or five apps in a row."),
-                local("tileNames", "focus", "App Names", &[("focus", "When Selected"), ("always", "All Apps"), ("off", "Off")]),
+                local("tileNames", "focus", "App Names", &[("focus", "When Selected"), ("always", "All Apps"), ("off", "Off")])
+                    .hint("When Selected shows names from the second row on."),
                 local("tilePlace", "low", "Position", &[("low", "Bottom"), ("middle", "Middle")])
                     .hint("Bottom leaves most of the picture free. More rows follow when you press Down."),
                 local("glass", if st.flag("shelves", true) { "clear" } else { "off" }, "Glass", &[("clear", "Transparent"), ("frosted", "Frosted"), ("off", "Off")])
