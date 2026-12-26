@@ -22,6 +22,9 @@ Findings worth keeping:
 - AirPlay, Miracast and Apple Home have their switches under Settings, General, Sharing, next to the name of the TV.
   AirPlay keeps a hidden web page of about 33 MB while it is on.
 - Never offered: voice, USB playback and app updates.
+- The YouTube app on a phone finds the TV through DIAL: a search by multicast (SSDP), answered by `upnpd`, then HTTP on port
+  36866. None of the switches here touches it. If the TV answers a search sent from itself but not one from another
+  device, the network drops the multicast, for example through IGMP snooping between access points.
 - Google Cast cannot be added. Phones and Chrome only connect to receivers with a certificate signed by Google, which LG
   ships from the 2022 models on.
 

@@ -28,8 +28,10 @@ When the app is deleted, nobody tells us. The daemon looks for `appinfo.json` on
 
 ## Who does what
 
-- **Power-on.** webOS starts what it always starts. The hooks run at about 40 s; the daemon sees an empty
-  screen, waits two seconds for anything else that wants it (an HDMI input, say) and launches Offpixel.
+- **Power-on.** webOS starts what it always starts, LG's home included. In a logged cold start on webOS 6.5.3 it was on
+  the screen about 16 s after the kernel started and could be used. The hooks ran at about 40 s, ended it and started the
+  daemon, which launches Offpixel if nothing else is in front. An app opened from LG's home in between stays in front.
+  Waking from standby does not go through this.
 - **Home key.** webOS runs "its" home, which is now our binary. Called under that name it sends one datagram
   to `/tmp/offpixel-home.sock` and exits. The daemon tells the UI, the UI raises its own window. If the UI is
   gone, or not in front within 1.2 s, the daemon launches it. Inside Offpixel the key closes whatever is open.
