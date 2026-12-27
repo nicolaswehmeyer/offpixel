@@ -153,7 +153,12 @@ fn main() {
     std::thread::spawn(move || watch_home_key(l));
     std::thread::spawn(home::watch_removal);
     std::thread::spawn(home::watch_chooser);
-    std::thread::spawn(early::look_after);
+    let l = link.clone();
+    std::thread::spawn(move || {
+        if early::look_after() {
+            l.send(early::state().unwrap_or("early off")); // the settings may be open, or open later
+        }
+    });
 
     if !std::path::Path::new(OTHER_SERVICE).exists() {
         std::thread::spawn(keep_control_service);

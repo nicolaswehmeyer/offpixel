@@ -198,10 +198,10 @@ fn write_files() -> Result<(), String> {
 }
 
 /// Runs beside the daemon. Brings the files up to date after an update, and clears the mark of `start.sh` once the TV has
-/// been up for a while. If the mark says that two starts in a row broke off, the early start goes.
-pub fn look_after() {
+/// been up for a while. If the mark says that two starts in a row broke off, the early start goes. Returns whether it did.
+pub fn look_after() -> bool {
     if !is_on() {
-        return;
+        return false;
     }
     let mark = format!("{DIR}/tried");
     let tried = std::fs::read_to_string(&mark).unwrap_or_default();
@@ -212,10 +212,11 @@ pub fn look_after() {
     }
     if broken || !available() {
         let _ = set(false);
-        return;
+        return true;
     }
     let _ = write_files();
     let _ = std::fs::remove_file(mark);
+    false
 }
 
 fn uptime() -> f64 {

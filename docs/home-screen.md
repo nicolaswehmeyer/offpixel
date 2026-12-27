@@ -75,6 +75,9 @@ home before the boot hooks run. The way in was found by [Luma](https://github.co
 3. The daemon waits for `minimal-boot-done` before it launches Offpixel. Asked earlier, the app manager would refuse it until
    the next restart. Luma does not have to wait, because it runs as LG's home itself and not as an app.
 
+Measured on an OLED C1 with webOS 6.5.3 in three restarts: LG's home does not show at all, and Offpixel is there 35 to 37 s after
+the kernel has started, instead of 48 to 51 s. No app is in front until then.
+
 What keeps it from doing harm:
 
 - The hooks stay. If anything here fails, they do the same work later.
