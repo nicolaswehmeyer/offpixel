@@ -32,6 +32,9 @@ When the app is deleted, nobody tells us. The daemon looks for `appinfo.json` on
   the screen about 16 s after the kernel started and could be used. The hooks ran at about 40 s, ended it and started the
   daemon, which launches Offpixel if nothing else is in front. An app opened from LG's home in between stays in front.
   Waking from standby does not go through this.
+- **Restarts in standby.** With Quick Start on, webOS sometimes restarts itself after it was switched off and only then goes to
+  sleep. The log then says `PowerOnReason: quickStart`; an ordinary restart says `micomPower`. Seen on webOS 6.5.3 about six
+  minutes after switching off. Whoever switches the TV on during that restart gets LG's home first, as after a cold start.
 - **Home key.** webOS runs "its" home, which is now our binary. Called under that name it sends one datagram
   to `/tmp/offpixel-home.sock` and exits. The daemon tells the UI, the UI raises its own window. If the UI is
   gone, or not in front within 1.2 s, the daemon launches it. Inside Offpixel the key closes whatever is open.
