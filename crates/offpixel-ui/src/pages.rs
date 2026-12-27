@@ -101,6 +101,8 @@ pub struct State {
     /// Why there is no weather: `place`, `here` or `offline`.
     pub weather_error: String,
     pub places: Places,
+    /// The early start: on or off, `None` where the TV has none.
+    pub early: Option<bool>,
     /// The internet has been out of reach for a while.
     pub offline: bool,
     /// Text typed into a form, by field key.
@@ -312,6 +314,8 @@ pub enum Do {
     /// Launcher preference, on/off.
     Pref(&'static str, bool),
     System(&'static str),
+    /// Offpixel before LG's home at power-on.
+    Early(bool),
     Open(Page),
     Choose(String),
     Clip(String),
@@ -927,7 +931,7 @@ impl Page {
             Page::Launcher => {
                 let minutes = [("2", "2 min"), ("5", "5 min"), ("10", "10 min"), ("15", "15 min"), ("30", "30 min")];
                 let speeds = [("1", "Normal"), ("0.75", "Slow"), ("0.5", "Very Slow"), ("0.35", "Slow Motion")];
-                vec![
+                let mut rows = vec![
                     open("Apps", Page::Tiles).hint("Choose which apps appear on the Home Screen."),
                     open("Layout", Page::Layout).hint("Size, names and background of the tiles."),
                     open("Widgets", Page::Widgets).hint("Clock, date and weather above the apps."),
@@ -944,7 +948,14 @@ impl Page {
                     local("speed", "1", "Playback Speed", &speeds).hint("If videos stutter, choose Normal."),
                     Row::new("Your Own Server", Show::More(server_status(st)), Do::Open(Page::Server))
                         .hint("Photos and videos from a folder on a computer or NAS in your network."),
-                ]
+                ];
+                if let Some(on) = st.early {
+                    let early = Row::new("Start Early", Show::Switch(on), Do::Early(!on))
+                        .hint("After a restart, Offpixel replaces LG's home screen sooner. Adds an entry to a list in webOS; switching off removes it.");
+                    let after = rows.iter().position(|r| r.act == Do::System("bootHome")).map_or(rows.len(), |i| i + 1);
+                    rows.insert(after, early);
+                }
+                rows
             }
             Page::Layout => vec![
                 local("tileSize", "medium", "Tile Size", &[("small", "Small"), ("medium", "Medium"), ("large", "Large")])

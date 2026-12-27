@@ -7,6 +7,8 @@
 #   uninstall.sh --now      no restart; for when the app was deleted on the TV and the Home key has to work again
 APP=/media/developer/apps/usr/palm/applications/org.webosbrew.offpixel
 BREW=/var/lib/webosbrew
+# The early start has an entry in a list of LG's. The daemon knows how to take it out.
+[ -d "$BREW/offpixel-early" ] && "$BREW/offpixel/offpixeld" --early off
 rm -f "$BREW/init.d/offpixel" "$BREW/init.d/offpixel-home" "$BREW/init.d/lean" "$BREW/lean.conf"
 rm -rf "$APP" "$BREW/offpixel"
 # "Home screen at power-on" makes webOS start with its home. Without Offpixel standing in, that ends in a dark

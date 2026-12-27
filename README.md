@@ -217,7 +217,7 @@ Please read the [disclaimer](DISCLAIMER.md) before you change your TV. Whether y
 
 The code is under [Apache-2.0](LICENSE). You may pass on your own version, but please give it another name. The interface font is Hanken
 Grotesk and the icons are Material Symbols by Google; both are free to use, see [docs/building.md](docs/building.md#fonts-and-icons).
-Weather data comes from Open-Meteo under CC BY 4.0.
+Weather data comes from Open-Meteo under CC BY 4.0. The early start follows an idea of Luma's, see [LICENSES](LICENSES/luma-MIT.txt).
 
 LG Electronics has nothing to do with this project. LG, webOS and the names and logos of the apps belong to their owners. The logos in
 the pictures come from the apps installed on the TV and are not part of this repository. Offpixel contains no LG software and does not

@@ -11,13 +11,15 @@
 //!
 //! UI to daemon: `launch <app>`, `screenoff`, `video load|live <url> <window>`,
 //!               `video play|pause|stop`, `video rate <r>`, `update check|install`,
-//!               `weather <c|f> <language> [<place>]`, `places <language> <text>`
+//!               `weather <c|f> <language> [<place>]`, `places <language> <text>`, `early on|off`
 //! Daemon to UI: `version <v>`, `home`, `fg <app>`, `power <state>`, `video ready <ms>`, `video time <ms>`, `video end`,
 //!               `video error <why>`, `update none|installing`, `update available <version>`,
 //!               `update progress <percent>`, `update error <why>`, `update done|failed <version>`,
-//!               `weather <json>`, `weather error <why>`, `places <json>`, `places error <why>`, `net on|off`
+//!               `weather <json>`, `weather error <why>`, `places <json>`, `places error <why>`, `net on|off`,
+//!               `early on|off`
 
 mod connection;
+mod early;
 mod home;
 mod luna;
 mod player;
@@ -28,6 +30,7 @@ use player::Player;
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixDatagram, UnixListener, UnixStream};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -114,6 +117,15 @@ fn main() {
         }
         return;
     }
+    if std::env::args().nth(1).as_deref() == Some("--early") {
+        // For uninstall.sh, and by hand.
+        let on = std::env::args().nth(2).as_deref() == Some("on");
+        if let Err(e) = early::set(on) {
+            eprintln!("early start: {e}");
+            std::process::exit(1);
+        }
+        return;
+    }
     if std::env::args().nth(1).as_deref() == Some(CONTROL) {
         // Go down with the daemon, or its successor would find the port taken.
         unsafe { prctl(PR_SET_PDEATHSIG, 9) };
@@ -141,6 +153,7 @@ fn main() {
     std::thread::spawn(move || watch_home_key(l));
     std::thread::spawn(home::watch_removal);
     std::thread::spawn(home::watch_chooser);
+    std::thread::spawn(early::look_after);
 
     if !std::path::Path::new(OTHER_SERVICE).exists() {
         std::thread::spawn(keep_control_service);
@@ -191,6 +204,7 @@ fn keep_control_service() {
 fn home_key() {
     let told = UnixDatagram::unbound().and_then(|s| s.send_to(b"home", HOME_SOCKET));
     if told.is_err() {
+        early::wait_for_webos();
         launch(OUR_APP); // the daemon is not up (yet)
     }
 }
@@ -226,6 +240,16 @@ fn request(said: &[u8]) -> Option<&str> {
 /// See to it that Offpixel gets to the front. A running UI comes forward by itself; launching would restart
 /// it, so that is for when it is gone or stuck.
 fn bring_up(link: &Link) {
+    // While webOS starts, several reasons to come up arrive at once. One launch is enough.
+    static WAITING: AtomicBool = AtomicBool::new(false);
+    if WAITING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let waited = early::wait_for_webos();
+    WAITING.store(false, Ordering::SeqCst);
+    if waited && !is_nothing(&link.0.lock().unwrap().foreground, "") {
+        return; // somebody has chosen an app meanwhile
+    }
     if link.has_ui() {
         std::thread::sleep(RAISE_GRACE);
     }
@@ -242,6 +266,9 @@ fn serve(ui: UnixStream, link: Link, player: Player) {
         link.send(&format!("update {}", result.trim()));
         let _ = std::fs::remove_file(update::RESULT);
     }
+    if let Some(state) = early::state() {
+        link.send(state);
+    }
     for line in BufReader::new(reader).lines().map_while(Result::ok) {
         if let Some(request) = line.strip_prefix("weather ") {
             weather::handle(request, &link);
@@ -255,6 +282,16 @@ fn serve(ui: UnixStream, link: Link, player: Player) {
         match (words.next(), words.next(), words.next(), words.next()) {
             (Some("launch"), Some(id), None, _) => launch(id),
             (Some("update"), Some(what), None, _) => update::handle(what, &link),
+            (Some("early"), Some(what @ ("on" | "off")), None, _) => {
+                // Takes seconds, and the UI has more to say meanwhile.
+                let (link, on) = (link.clone(), what == "on");
+                std::thread::spawn(move || {
+                    if let Err(e) = early::set(on) {
+                        eprintln!("early start: {e}");
+                    }
+                    link.send(early::state().unwrap_or("early off"));
+                });
+            }
             (Some("glass"), what @ (None | Some("read")), None, _) => glass(what.is_some(), &link),
             (Some("screenoff"), None, _, _) => {
                 luna::call(

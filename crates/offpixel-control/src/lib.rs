@@ -22,6 +22,8 @@ mod sun;
 mod sysinfo;
 mod system;
 
+pub use json::text as to_json;
+
 use crate::core::{Core, Paths};
 use std::io;
 use std::net::{Ipv4Addr, TcpListener};

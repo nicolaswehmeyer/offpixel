@@ -592,6 +592,12 @@ impl Menu {
                 self.net.save_prefs(&format!("{{\"{key}\":{on}}}"));
                 self.rebuild(st);
             }
+            Do::Early(on) => {
+                // The daemon says how it went.
+                self.net.daemon(if on { "early on" } else { "early off" });
+                st.early = Some(on);
+                self.rebuild(st);
+            }
             Do::System(key) => {
                 let on = if st.system(key) { "off" } else { "on" };
                 self.net.get(&format!("/system/set?key={key}&value={on}"));

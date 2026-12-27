@@ -60,8 +60,29 @@ waking from standby, 0.6 to 0.7 s from Netflix, YouTube and HDMI 1 back to the h
 | `WebAppMgr` | web apps, among them the page behind AirPlay |
 | `tvpowerd`, `eim`, input services | power, inputs, remote |
 
-About 38 s of the cold start are this base; our hooks cannot run earlier. LG's own quick start skips it by
+About 38 s of the cold start are this base; the boot hooks cannot run earlier. LG's own quick start skips it by
 suspending instead.
+
+## Early start
+
+Off until switched on under Settings, Home Screen, **Start Early**. Offered on webOS 6 without Home Chooser. It replaces LG's
+home before the boot hooks run. The way in was found by [Luma](https://github.com/ecklf/lg-luma):
+
+1. LG's window manager loads the files in the setting `com.webos.surfacemanager.keyFilters` within seconds. We add
+   `tv/early/filter.js` at the end. It lets every key pass and calls `com.webos.service.offpixelearly` while the TV starts.
+2. The service hub reads `/var/luna-service2` at about 18 s. Our service there is a shell script, `tv/early/start.sh`. It
+   puts the bind mount in place, which ends LG's home, and starts the daemon.
+3. The daemon waits for `minimal-boot-done` before it launches Offpixel. Asked earlier, the app manager would refuse it until
+   the next restart. Luma does not have to wait, because it runs as LG's home itself and not as an app.
+
+What keeps it from doing harm:
+
+- The hooks stay. If anything here fails, they do the same work later.
+- The script never removes anything: this early, a missing app may only mean that its partition is not mounted yet.
+- It stays out when the Homebrew Channel is in failsafe mode. Two starts in a row that break off switch it off.
+- The filter list is LG's and survives restarts. We never write it without having read it, look whether webOS has
+  taken it, and take our entry out when the switch goes off or Offpixel is removed. If that fails, a filter that does nothing stays
+  behind.
 
 ## Dead ends
 

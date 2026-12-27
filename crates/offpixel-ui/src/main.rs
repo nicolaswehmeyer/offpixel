@@ -767,6 +767,11 @@ impl App {
                     self.weather_question.clear();
                 }
             }
+            "early" => {
+                self.st.early = Some(rest == "on");
+                self.menu.refresh(&self.st);
+                self.dirty = true;
+            }
             "glass" if rest.is_empty() => {}
             "glass" => {
                 let path = rest.to_owned();
