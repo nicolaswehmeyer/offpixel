@@ -4,6 +4,7 @@
 //!   - keeps Offpixel the home screen (it stands in for LG's home app, and nothing may leave the screen empty),
 //!   - launches apps and turns the panel off on request,
 //!   - plays video on the hardware plane (see `player`),
+//!   - repairs AirPlay when LG's service has lost its page (see `airplay`),
 //!   - runs the control service behind the settings menu (`offpixel-control`).
 //!
 //! Both sides talk over a Unix socket, one line per message. Every argument is checked against a strict
@@ -18,6 +19,7 @@
 //!               `weather <json>`, `weather error <why>`, `places <json>`, `places error <why>`, `net on|off`,
 //!               `early on|off`
 
+mod airplay;
 mod connection;
 mod early;
 mod home;
@@ -147,6 +149,8 @@ fn main() {
     std::thread::spawn(move || connection::watch_webos(l));
     let l = link.clone();
     std::thread::spawn(move || connection::watch_dns(l));
+    let l = link.clone();
+    std::thread::spawn(move || airplay::watch(l));
     let l = link.clone();
     std::thread::spawn(move || watch_nothing(l));
     let l = link.clone();

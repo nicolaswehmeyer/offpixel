@@ -21,6 +21,10 @@ Findings worth keeping:
 - `iconnectivity` crashes in its own clean-up when asked to end, and files a report. It is killed outright.
 - AirPlay, Miracast and Apple Home have their switches under Settings, General, Sharing, next to the name of the TV.
   AirPlay keeps a hidden web page of about 33 MB while it is on.
+- LG's AirPlay service keeps a hidden page open, `airplay` in the list of running apps. When the web runtime (`webapp-mgr`)
+  restarts, as webOS does itself while it starts, the page is gone and the service does not notice: connections from an
+  iPhone time out until the next standby. `offpixeld` looks after every power-on and every restart of the runtime, and restarts the
+  service if the page is missing for 15 s.
 - Never offered: voice, USB playback and app updates.
 - The YouTube app on a phone finds the TV through DIAL: a search by multicast (SSDP), answered by `upnpd`, then HTTP on port
   36866. None of the switches here touches it. If the TV answers a search sent from itself but not one from another
