@@ -203,7 +203,23 @@ impl State {
         (key, list)
     }
 
+    /// The name of the screen another computer sends, if the user has set one up.
+    pub fn screen(&self) -> Option<String> {
+        if self.pref("remoteScreen", "").trim().is_empty() {
+            return None;
+        }
+        let name = self.text("screen:/", &["name"]);
+        Some(name.unwrap_or_else(|| tr("Remote Screen").into()))
+    }
+
     pub fn camera(&self, id: &str) -> Option<Camera> {
+        if id == crate::home::SCREEN {
+            return self.screen().map(|name| Camera {
+                name,
+                ptz: false,
+                warm: false,
+            });
+        }
         let c = self
             .rows("/cameras", "cameras")
             .iter()
@@ -948,6 +964,8 @@ impl Page {
                     local("speed", "1", "Playback Speed", &speeds).hint("If videos stutter, choose Normal."),
                     Row::new("Your Own Server", Show::More(server_status(st)), Do::Open(Page::Server))
                         .hint("Photos and videos from a folder on a computer or NAS in your network."),
+                    Row::new("Remote Screen", Show::Field(st.pref("remoteScreen", "")), Do::EditPref("remoteScreen"))
+                        .hint("Address of a computer in your network that sends its screen, such as 192.168.0.20:8790. It gets a tile of its own."),
                 ];
                 if let Some(on) = st.early {
                     let early = Row::new("Start Early", Show::Switch(on), Do::Early(!on))

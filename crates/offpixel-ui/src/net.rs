@@ -102,6 +102,24 @@ impl Net {
         });
     }
 
+    /// Ask the computer that sends a screen (docs/remote-screen.md); the answer arrives as [`Msg::Reply`] for `screen:<path>`.
+    pub fn screen(&self, address: &str, path: &'static str) {
+        let url = format!(
+            "http://{}{path}",
+            address
+                .trim()
+                .trim_start_matches("http://")
+                .trim_end_matches('/')
+        );
+        let net = self.clone();
+        std::thread::spawn(move || {
+            let reply = open(&url, 4096).ok();
+            let reply =
+                reply.and_then(|(_, b)| offpixel_json::parse(std::str::from_utf8(&b).ok()?).ok());
+            net.post(Msg::Reply(format!("screen:{path}"), reply));
+        });
+    }
+
     /// Store launcher preferences; `json` is an object with only the changed keys.
     pub fn save_prefs(&self, json: &str) {
         let body = format!("{{\"prefs\":{},\"from\":\"launcher\"}}", quote(json));

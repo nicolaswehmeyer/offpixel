@@ -83,6 +83,10 @@ impl Player {
             id: id.clone(),
             events: Some(events),
         };
+        if live {
+            // Some senders deliver nothing before they are told to play, and without data the player never says it is ready.
+            self.play();
+        }
         let this = self.clone();
         std::thread::spawn(move || {
             let mut duration = 0;

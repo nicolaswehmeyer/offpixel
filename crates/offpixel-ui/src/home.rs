@@ -145,6 +145,9 @@ pub struct App {
 /// Prefix of the ids of camera tiles.
 pub const CAMERA: &str = "camera:";
 
+/// Stands for the screen another computer sends, among the cameras.
+pub const SCREEN: &str = "@screen";
+
 /// What most people look for first, wherever they live. Everything else follows by name.
 const FIRST: [&str; 8] = [
     "netflix",
@@ -158,7 +161,7 @@ const FIRST: [&str; 8] = [
 ];
 
 /// The tiles this TV has: its apps, then the user's cameras.
-pub fn apps(apps: &Value, cameras: &Value) -> Vec<App> {
+pub fn apps(apps: &Value, cameras: &Value, screen: Option<&str>) -> Vec<App> {
     let list = |v: &Value| match v {
         Value::Arr(a) => a.clone(),
         _ => Vec::new(),
@@ -186,6 +189,13 @@ pub fn apps(apps: &Value, cameras: &Value) -> Vec<App> {
         name: text(c, "name"),
         icon: String::new(),
         tint: 0x3a4a5e,
+        optional: false,
+    }));
+    out.extend(screen.map(|name| App {
+        id: format!("{CAMERA}{SCREEN}"),
+        name: name.into(),
+        icon: String::new(),
+        tint: 0x4a3fc4,
         optional: false,
     }));
     out
@@ -1149,7 +1159,7 @@ mod tests {
     use super::*;
 
     fn list(json: &str) -> Vec<App> {
-        apps(&offpixel_json::parse(json).unwrap(), &Value::Null)
+        apps(&offpixel_json::parse(json).unwrap(), &Value::Null, None)
     }
 
     fn ids(home: &Home) -> Vec<String> {
@@ -1181,9 +1191,19 @@ mod tests {
     }
 
     #[test]
+    fn the_screen_of_another_computer_gets_a_tile_when_there_is_one() {
+        let tiles = apps(&Value::Null, &Value::Null, Some("Games"));
+        assert_eq!(
+            (camera(&tiles[0].id), &*tiles[0].name),
+            (Some(SCREEN), "Games")
+        );
+        assert!(apps(&Value::Null, &Value::Null, None).is_empty());
+    }
+
+    #[test]
     fn cameras_come_last_and_say_so() {
         let cameras = offpixel_json::parse(r#"[{"id":"door","name":"Front door"}]"#).unwrap();
-        let tiles = apps(&Value::Null, &cameras);
+        let tiles = apps(&Value::Null, &cameras, None);
         assert_eq!(camera(&tiles[0].id), Some("door"));
         assert_eq!(camera("netflix"), None);
     }

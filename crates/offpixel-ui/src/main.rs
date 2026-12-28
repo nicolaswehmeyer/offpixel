@@ -357,7 +357,11 @@ impl App {
                 .cloned()
                 .unwrap_or(Value::Null)
         };
-        let apps = home::apps(&list("/apps", "apps"), &list("/cameras", "cameras"));
+        let apps = home::apps(
+            &list("/apps", "apps"),
+            &list("/cameras", "cameras"),
+            self.st.screen().as_deref(),
+        );
         if apps == self.apps {
             return;
         }
@@ -581,6 +585,7 @@ impl App {
                     if let Some(Value::Obj(m)) = &reply {
                         self.st.prefs.extend(m.clone());
                         self.apply_prefs();
+                        self.look_for_screen();
                     }
                 } else if let Some(r) = reply.as_ref().filter(|r| r.get("error").is_none()) {
                     // `pending` replies echo the request; ours is already on screen.
@@ -592,6 +597,17 @@ impl App {
                     self.load_apps();
                 } else if path.starts_with("/cameras/open?") {
                     self.play_camera(reply.as_ref());
+                } else if path == "screen:/open" {
+                    if self.shows_screen() {
+                        self.play_camera(reply.as_ref());
+                    }
+                } else if path.starts_with("screen:/key") {
+                    let over = reply.as_ref().is_none_or(|r| r.get("closed").is_some());
+                    if over && self.shows_screen() {
+                        self.close_camera();
+                    }
+                } else if path == "screen:/" {
+                    self.load_apps();
                 } else if path.starts_with("/cameras/") {
                     self.net.get("/cameras");
                 }
@@ -1019,7 +1035,11 @@ impl App {
         self.begin_opening(&format!("{CAMERA}{id}"));
         self.wall.allow(false);
         // The service may have to connect first and answers once the stream is there.
-        self.net.get(&format!("/cameras/open?id={}", encode(&id)));
+        if id == home::SCREEN {
+            self.ask_screen("/open");
+        } else {
+            self.net.get(&format!("/cameras/open?id={}", encode(&id)));
+        }
         let mut mix = Spring::default();
         mix.to = 1.0;
         self.camera = Some(Camera {
@@ -1045,21 +1065,68 @@ impl App {
     }
 
     fn camera_failed(&mut self) {
+        let screen = self.shows_screen();
         self.close_camera();
-        self.serve(Some(Request::Toast("Camera Not Available".into())));
+        let what = if screen {
+            "Remote Screen Not Available"
+        } else {
+            "Camera Not Available"
+        };
+        self.serve(Some(Request::Toast(what.into())));
     }
 
     fn close_camera(&mut self) {
         if let Some(c) = self.camera.take() {
             self.opening = None;
             self.net.daemon("video stop");
-            self.net
-                .get(&format!("/cameras/close?id={}", encode(&c.id)));
+            if c.id == home::SCREEN {
+                self.ask_screen("/close");
+            } else {
+                self.net
+                    .get(&format!("/cameras/close?id={}", encode(&c.id)));
+            }
             self.regain();
         }
     }
 
+    fn shows_screen(&self) -> bool {
+        self.camera.as_ref().is_some_and(|c| c.id == home::SCREEN)
+    }
+
+    fn ask_screen(&self, path: &'static str) {
+        self.net.screen(&self.st.pref("remoteScreen", ""), path);
+    }
+
+    /// Ask for the name on its tile. The address may have changed.
+    fn look_for_screen(&mut self) {
+        // Not before the apps are known, or the screen would be the only tile for a moment.
+        if self.st.replies.contains_key("/apps") {
+            self.load_apps();
+        }
+        if self.st.screen().is_some() {
+            self.ask_screen("/");
+        }
+    }
+
     fn camera_key(&mut self, key: Key, repeat: bool) {
+        if self.shows_screen() {
+            let path = match key {
+                // Before there is a picture nobody there needs to know.
+                Key::Back if self.camera.as_ref().is_some_and(|c| !c.live) => {
+                    return self.close_camera();
+                }
+                Key::Back => "/key?k=back",
+                Key::Ok => "/key?k=ok",
+                Key::Up => "/key?k=up",
+                Key::Down => "/key?k=down",
+                Key::Left => "/key?k=left",
+                Key::Right => "/key?k=right",
+            };
+            if !repeat || !matches!(key, Key::Ok | Key::Back) {
+                self.ask_screen(path);
+            }
+            return;
+        }
         let Some(c) = &mut self.camera else { return };
         let (x, y) = match key {
             Key::Back => return self.close_camera(),
@@ -1193,6 +1260,9 @@ impl App {
             self.draw_opening(g);
             if !c.live {
                 return;
+            }
+            if c.id == home::SCREEN {
+                return self.draw_toast(g);
             }
             g.fade_down(rect(0.0, H - 200.0, W, 200.0), BLACK.a(0.55));
             g.text(Style::Headline, 80.0, H - 78.0, Align::Left, &c.name, WHITE);
