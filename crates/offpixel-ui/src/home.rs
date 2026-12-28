@@ -160,7 +160,12 @@ const FIRST: [&str; 8] = [
     "cdp-30",
 ];
 
-/// The tiles this TV has: its apps, then the user's cameras.
+/// The id of the remote screen's tile.
+pub fn screen_tile() -> String {
+    format!("{CAMERA}{SCREEN}")
+}
+
+/// The tiles this TV has: its apps, then the user's cameras and the remote screen.
 pub fn apps(apps: &Value, cameras: &Value, screen: Option<&str>) -> Vec<App> {
     let list = |v: &Value| match v {
         Value::Arr(a) => a.clone(),
@@ -192,7 +197,7 @@ pub fn apps(apps: &Value, cameras: &Value, screen: Option<&str>) -> Vec<App> {
         optional: false,
     }));
     out.extend(screen.map(|name| App {
-        id: format!("{CAMERA}{SCREEN}"),
+        id: screen_tile(),
         name: name.into(),
         icon: String::new(),
         tint: 0x4a3fc4,

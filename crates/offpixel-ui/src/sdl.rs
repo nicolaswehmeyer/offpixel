@@ -44,6 +44,7 @@ pub struct Rgba8 {
 
 extern "C" {
     pub fn SDL_Init(flags: u32) -> c_int;
+    pub fn SDL_RWFromConstMem(data: *const c_void, size: c_int) -> Ptr;
     pub fn SDL_GetError() -> *const c_char;
     pub fn SDL_SetHint(name: *const c_char, value: *const c_char) -> c_int;
     pub fn SDL_GL_SetAttribute(attr: c_int, value: c_int) -> c_int;
@@ -97,6 +98,7 @@ extern "C" {
 
     pub fn IMG_Init(flags: c_int) -> c_int;
     pub fn IMG_Load(file: *const c_char) -> *mut Surface;
+    pub fn IMG_Load_RW(from: Ptr, close: c_int) -> *mut Surface;
 
     pub fn TTF_Init() -> c_int;
     pub fn TTF_OpenFont(file: *const c_char, px: c_int) -> Ptr;

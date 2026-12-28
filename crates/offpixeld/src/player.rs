@@ -2,9 +2,11 @@
 //! the UI's transparent surface, so playback costs neither GPU nor UI frames. The UI cannot reach
 //! `com.webos.media` from its jail; this daemon drives it and relays the few events the UI needs.
 
-use crate::{luna, Link};
-use std::process::Child;
+use crate::{decoder, luna, Link};
+use std::io::{BufRead, BufReader, Write};
+use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 const MEDIA: &str = "luna://com.webos.media";
 
@@ -20,6 +22,8 @@ const LIVE: &str = concat!(
 struct Session {
     id: String,
     events: Option<Child>,
+    /// The decoder that runs instead of the media player, and what it is told.
+    decoder: Option<(Child, Option<ChildStdin>)>,
 }
 
 #[derive(Clone)]
@@ -82,6 +86,7 @@ impl Player {
         *self.session.lock().unwrap() = Session {
             id: id.clone(),
             events: Some(events),
+            decoder: None,
         };
         if live {
             // Some senders deliver nothing before they are told to play, and without data the player never says it is ready.
@@ -100,6 +105,66 @@ impl Player {
                 }
             }
         });
+    }
+
+    /// A remote screen that is decoded right away, without the player. `video error direct` if this TV cannot do it.
+    pub fn direct(&self, url: &str, window: &str) {
+        self.stop();
+        let start = || {
+            if !is_safe_url(url) || !is_safe_token(window) || !decoder::prepare() {
+                return None;
+            }
+            let mut program = Command::new(decoder::PROGRAM)
+                .args([url, window])
+                .env("XDG_RUNTIME_DIR", "/tmp/xdg")
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .spawn()
+                .ok()?;
+            Some((program.stdin.take(), program.stdout.take()?, program))
+        };
+        let Some((stdin, stdout, program)) = start() else {
+            return self.link.send("video error direct");
+        };
+        let id = format!("direct-{}", program.id());
+        *self.session.lock().unwrap() = Session {
+            id: id.clone(),
+            events: None,
+            decoder: Some((program, stdin)),
+        };
+        let this = self.clone();
+        std::thread::spawn(move || {
+            let mut last = "video error direct";
+            for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+                match line.as_str() {
+                    "live" => {
+                        this.link.send("video time 0");
+                        last = "video error playback";
+                    }
+                    "over" => last = "video end",
+                    _ => {} // LG's library talks as well
+                }
+            }
+            if this.session.lock().unwrap().id == id {
+                this.stop();
+                this.link.send(last);
+            }
+        });
+    }
+
+    /// Pass on what the remote does: `video tell key up`.
+    pub fn tell(&self, line: &str) {
+        let Some(what) = line.trim().strip_prefix("video tell ") else {
+            return;
+        };
+        let plain = |b: u8| b.is_ascii_alphanumeric() || b == b' ';
+        if what.len() > 40 || !what.bytes().all(plain) {
+            return;
+        }
+        if let Some((_, Some(stdin))) = &mut self.session.lock().unwrap().decoder {
+            let _ = stdin.write_all(format!("{what}\n").as_bytes());
+        }
     }
 
     pub fn play(&self) {
@@ -134,6 +199,19 @@ impl Player {
             let _ = events.kill();
             let _ = events.wait();
         }
+        if let Some((mut program, stdin)) = session.decoder {
+            // Without anybody to listen to it gives the decoder back and ends.
+            drop(stdin);
+            for _ in 0..40 {
+                if !matches!(program.try_wait(), Ok(None)) {
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            let _ = program.kill();
+            let _ = program.wait();
+            return;
+        }
         if !session.id.is_empty() {
             luna::call(
                 &format!("{MEDIA}/unload"),
@@ -144,7 +222,7 @@ impl Player {
 
     fn request(&self, method: &str, extra: &str) {
         let id = self.session.lock().unwrap().id.clone();
-        if !id.is_empty() {
+        if !id.is_empty() && !id.starts_with("direct-") {
             luna::call(
                 &format!("{MEDIA}/{method}"),
                 &format!("{{\"mediaId\":\"{id}\"{extra}}}"),

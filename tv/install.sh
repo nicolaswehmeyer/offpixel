@@ -52,6 +52,7 @@ copy_app() {
 }
 
 put "bin/offpixeld.$arch" "$BASE/offpixeld" 755
+put bin/offpixel-decoder "$BASE/offpixel-decoder" 755
 put uninstall.sh "$BASE/uninstall.sh" 755
 [ "$1" = --setup ] || copy_app
 chmod -R a+rX "$APP"

@@ -11,6 +11,7 @@ BREW=/var/lib/webosbrew
 [ -d "$BREW/offpixel-early" ] && "$BREW/offpixel/offpixeld" --early off
 rm -f "$BREW/init.d/offpixel" "$BREW/init.d/offpixel-home" "$BREW/init.d/lean" "$BREW/lean.conf"
 rm -rf "$APP" "$BREW/offpixel"
+rm -f /var/luna-service2/*/offpixel-decoder.json
 # "Home screen at power-on" makes webOS start with its home. Without Offpixel standing in, that ends in a dark
 # screen; without the file webOS begins with live TV, as it came from the shop.
 LAST=/var/lib/eim/lastinput

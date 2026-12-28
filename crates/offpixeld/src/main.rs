@@ -11,7 +11,8 @@
 //! character set and passed as a process argument, never through a shell.
 //!
 //! UI to daemon: `launch <app>`, `screenoff`, `video load|live <url> <window>`,
-//!               `video play|pause|stop`, `video rate <r>`, `update check|install`,
+//!               `video play|pause|stop`, `video rate <r>`, `video direct <url> <window>`,
+//!               `video tell key|point|click ...`, `update check|install`,
 //!               `weather <c|f> <language> [<place>]`, `places <language> <text>`, `early on|off`
 //! Daemon to UI: `version <v>`, `home`, `fg <app>`, `power <state>`, `video ready <ms>`, `video time <ms>`, `video end`,
 //!               `video error <why>`, `update none|installing`, `update available <version>`,
@@ -21,6 +22,7 @@
 
 mod airplay;
 mod connection;
+mod decoder;
 mod early;
 mod home;
 mod luna;
@@ -311,6 +313,8 @@ fn serve(ui: UnixStream, link: Link, player: Player) {
             (Some("video"), Some(how @ ("load" | "live")), Some(url), Some(window)) => {
                 player.load(url, window, how == "live")
             }
+            (Some("video"), Some("direct"), Some(url), Some(window)) => player.direct(url, window),
+            (Some("video"), Some("tell"), Some(_), _) => player.tell(&line),
             (Some("video"), Some("play"), None, _) => player.play(),
             (Some("video"), Some("pause"), None, _) => player.pause(),
             (Some("video"), Some("stop"), None, _) => player.stop(),

@@ -99,7 +99,7 @@ fn files() -> Vec<(String, String, u32)> {
     ]
 }
 
-fn write(path: &str, text: &str, mode: u32) -> std::io::Result<()> {
+pub fn write(path: &str, text: &str, mode: u32) -> std::io::Result<()> {
     if let Some(folder) = Path::new(path).parent() {
         std::fs::create_dir_all(folder)?;
     }

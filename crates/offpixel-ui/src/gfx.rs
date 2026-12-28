@@ -183,6 +183,20 @@ impl Image {
         }
     }
 
+    /// The same for a picture that came over the network.
+    pub fn decode(file: &[u8]) -> Option<Image> {
+        unsafe {
+            let from = sdl::SDL_RWFromConstMem(file.as_ptr().cast(), file.len() as i32);
+            let raw = sdl::IMG_Load_RW(from, 1);
+            if raw.is_null() {
+                return None;
+            }
+            let s = sdl::SDL_ConvertSurfaceFormat(raw, sdl::RGBA32, 0);
+            sdl::SDL_FreeSurface(raw);
+            Self::take(s)
+        }
+    }
+
     unsafe fn take(s: *mut Surface) -> Option<Image> {
         let sf = s.as_ref()?;
         let (w, h, pitch) = (sf.w as usize, sf.h as usize, sf.pitch as usize);

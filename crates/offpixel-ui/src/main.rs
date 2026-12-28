@@ -163,6 +163,8 @@ struct App {
     start: Option<Start>,
     ready: bool,
     camera: Option<Camera>,
+    /// The remote screen comes the direct way: it hears every key at once, and the pointer.
+    direct: bool,
     applied: String,
     dirty: bool,
 }
@@ -340,6 +342,7 @@ impl App {
             toast_mix: Spring::default(),
             ready: false,
             camera: None,
+            direct: false,
             applied: String::new(),
             dirty: true,
         };
@@ -392,8 +395,18 @@ impl App {
         ] {
             let own = format!("{own}{file}");
             let (id, icons, has_icon) = (app.id.clone(), self.icons.clone(), !app.icon.is_empty());
+            // The computer behind a remote screen may bring its own.
+            let sent = (app.id == home::screen_tile()).then(|| {
+                let what = if kind == "logo:" {
+                    "/logo.png"
+                } else {
+                    "/tile.png"
+                };
+                net::screen_url(&self.st.pref("remoteScreen", ""), what)
+            });
             self.net.picture(&format!("art:{kind}{}", app.id), move || {
-                let img = match Image::load(&own) {
+                let sent = || Image::decode(&net::fetch(&sent?)?);
+                let img = match Image::load(&own).or_else(sent) {
                     Some(i) if kind.is_empty() => i.shrink(size.0, size.1).lit(),
                     Some(i) => i.shrink(size.0, size.1),
                     // Without an icon the name stands on the tile, as text.
@@ -475,7 +488,13 @@ impl App {
                     self.home.pointer(x, y, click, &mut self.st)
                 }
             }
-            Input::Pointer(..) => None,
+            Input::Pointer(x, y, click) => {
+                if self.direct {
+                    let what = if click { "click" } else { "point" };
+                    self.net.daemon(&format!("video tell {what} {x:.0} {y:.0}"));
+                }
+                None
+            }
             Input::Down(key, repeat) if self.camera.is_some() => {
                 self.camera_key(key, repeat);
                 None
@@ -599,7 +618,7 @@ impl App {
                     self.play_camera(reply.as_ref());
                 } else if path == "screen:/open" {
                     if self.shows_screen() {
-                        self.play_camera(reply.as_ref());
+                        self.play_screen(reply.as_ref());
                     }
                 } else if path.starts_with("screen:/key") {
                     let over = reply.as_ref().is_none_or(|r| r.get("closed").is_some());
@@ -607,7 +626,15 @@ impl App {
                         self.close_camera();
                     }
                 } else if path == "screen:/" {
+                    let tile = |a: &&home::App| a.id == home::screen_tile();
+                    let known = self.apps.iter().find(tile).cloned();
                     self.load_apps();
+                    // It may not have been there when the tile was made.
+                    if let Some(app) = known.filter(|a| !self.art.contains_key(&a.id)) {
+                        if reply.is_some() {
+                            self.load_art(&app);
+                        }
+                    }
                 } else if path.starts_with("/cameras/") {
                     self.net.get("/cameras");
                 }
@@ -758,6 +785,9 @@ impl App {
                     // The pointer comes back wherever it was; that must not choose an app.
                     self.hand.rest(Instant::now());
                     self.net.get("/inputs");
+                    if self.st.screen().is_some() && !self.art.contains_key(&home::screen_tile()) {
+                        self.ask_screen("/");
+                    }
                 }
                 // Nothing or the stock home in front is a stopover on the way to us. Keep drawing then:
                 // webOS only brings a window forward once it has content. For the same reason a program that was
@@ -846,15 +876,15 @@ impl App {
                 Some(c) => {
                     match rest.split(' ').next() {
                         Some("ready") => self.net.daemon("video play"),
-                        Some("time") if !c.live => {
-                            c.live = true;
-                            if let Some(o) = &mut self.opening {
-                                o.mix.to = 0.0;
-                            }
+                        Some("time") if !c.live => self.camera_lives(),
+                        Some("error") if rest == "error direct" => {
+                            self.direct = false;
+                            let reply = self.st.replies.get("screen:/open").cloned();
+                            self.play_camera(reply.as_ref());
                         }
-                        Some("error" | "end") => {
-                            self.camera_failed();
-                        }
+                        // It has said goodbye.
+                        Some("end") if self.direct => self.close_camera(),
+                        Some("error" | "end") => self.camera_failed(),
                         _ => return,
                     }
                     self.dirty = true;
@@ -1064,6 +1094,28 @@ impl App {
         }
     }
 
+    fn camera_lives(&mut self) {
+        if let Some(c) = &mut self.camera {
+            c.live = true;
+            if let Some(o) = &mut self.opening {
+                o.mix.to = 0.0;
+            }
+        }
+    }
+
+    /// Decoded by ourselves if both sides can, otherwise played like a camera.
+    fn play_screen(&mut self, reply: Option<&Value>) {
+        let able = reply.filter(|r| r.get("direct").and_then(Value::as_bool) == Some(true));
+        match able.and_then(|r| r.get("stream")?.as_str()) {
+            Some(url) => {
+                self.direct = true;
+                let window = self.wall.window();
+                self.net.daemon(&format!("video direct {url} {window}"));
+            }
+            None => self.play_camera(reply),
+        }
+    }
+
     fn camera_failed(&mut self) {
         let screen = self.shows_screen();
         self.close_camera();
@@ -1078,6 +1130,7 @@ impl App {
     fn close_camera(&mut self) {
         if let Some(c) = self.camera.take() {
             self.opening = None;
+            self.direct = false;
             self.net.daemon("video stop");
             if c.id == home::SCREEN {
                 self.ask_screen("/close");
@@ -1093,7 +1146,7 @@ impl App {
         self.camera.as_ref().is_some_and(|c| c.id == home::SCREEN)
     }
 
-    fn ask_screen(&self, path: &'static str) {
+    fn ask_screen(&self, path: &str) {
         self.net.screen(&self.st.pref("remoteScreen", ""), path);
     }
 
@@ -1110,20 +1163,24 @@ impl App {
 
     fn camera_key(&mut self, key: Key, repeat: bool) {
         if self.shows_screen() {
-            let path = match key {
+            let name = match key {
                 // Before there is a picture nobody there needs to know.
                 Key::Back if self.camera.as_ref().is_some_and(|c| !c.live) => {
                     return self.close_camera();
                 }
-                Key::Back => "/key?k=back",
-                Key::Ok => "/key?k=ok",
-                Key::Up => "/key?k=up",
-                Key::Down => "/key?k=down",
-                Key::Left => "/key?k=left",
-                Key::Right => "/key?k=right",
+                Key::Back => "back",
+                Key::Ok => "ok",
+                Key::Up => "up",
+                Key::Down => "down",
+                Key::Left => "left",
+                Key::Right => "right",
             };
             if !repeat || !matches!(key, Key::Ok | Key::Back) {
-                self.ask_screen(path);
+                if self.direct {
+                    self.net.daemon(&format!("video tell key {name}"));
+                } else {
+                    self.ask_screen(&format!("/key?k={name}"));
+                }
             }
             return;
         }

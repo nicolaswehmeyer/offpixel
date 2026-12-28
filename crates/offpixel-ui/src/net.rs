@@ -103,15 +103,9 @@ impl Net {
     }
 
     /// Ask the computer that sends a screen (docs/remote-screen.md); the answer arrives as [`Msg::Reply`] for `screen:<path>`.
-    pub fn screen(&self, address: &str, path: &'static str) {
-        let url = format!(
-            "http://{}{path}",
-            address
-                .trim()
-                .trim_start_matches("http://")
-                .trim_end_matches('/')
-        );
-        let net = self.clone();
+    pub fn screen(&self, address: &str, path: &str) {
+        let url = screen_url(address, path);
+        let (net, path) = (self.clone(), path.to_owned());
         std::thread::spawn(move || {
             let reply = open(&url, 4096).ok();
             let reply =
@@ -379,6 +373,12 @@ fn exchange(
         location,
         body: reply.split_off(end + 4),
     })
+}
+
+/// Where the computer that sends a screen answers.
+pub fn screen_url(address: &str, path: &str) -> String {
+    let host = address.trim().trim_start_matches("http://");
+    format!("http://{}{path}", host.trim_end_matches('/'))
 }
 
 /// Percent-encode a query value.

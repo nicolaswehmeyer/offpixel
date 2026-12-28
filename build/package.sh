@@ -24,6 +24,7 @@ mkdir -p "$pkg/app/assets/fonts" "$pkg/bin" "$pkg/init.d" dist
 cp target/armv7-unknown-linux-gnueabi/release/offpixel-ui tv/app/appinfo.json tv/app/icon.png "$pkg/app/"
 cp crates/offpixel-ui/assets/logo.png "$pkg/app/assets/"
 cp -R crates/offpixel-ui/assets/fonts/icons.ttf crates/offpixel-ui/assets/fonts/open "$pkg/app/assets/fonts/"
+cp target/armv7-unknown-linux-gnueabi/release/offpixel-decoder "$pkg/bin/"
 cp target/aarch64-unknown-linux-musl/release/offpixeld "$pkg/bin/offpixeld.aarch64"
 cp target/armv7-unknown-linux-musleabi/release/offpixeld "$pkg/bin/offpixeld.armv7"
 cp tv/init.d/offpixel tv/init.d/offpixel-home tv/init.d/lean "$pkg/init.d/"
