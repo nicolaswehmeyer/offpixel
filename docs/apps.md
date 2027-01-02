@@ -3,6 +3,9 @@
 Offpixel shows every app that is installed on the TV, yours too. You can write one yourself or have a coding agent do it. It gets a tile on the home
 screen, starts like any other app, and answers to its name when you use [voice control](voice.md).
 
+This guide is new. Apps have been installed this way on an OLED C1, but the script and the template here have so far only been tried without a TV. If a step
+fails, please [open an issue](https://github.com/nicolaswehmeyer/offpixel/issues/new/choose).
+
 ## With a coding agent
 
 Open your agent (Claude Code, Codex, Cursor and others) in an empty folder on a computer in the same network as the TV, and paste this. Replace the
