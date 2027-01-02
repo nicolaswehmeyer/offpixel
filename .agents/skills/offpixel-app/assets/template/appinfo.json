@@ -1,0 +1,15 @@
+{
+  "id": "com.example.hello",
+  "title": "Hello",
+  "version": "1.0.0",
+  "vendor": "Me",
+  "type": "web",
+  "main": "index.html",
+  "icon": "icon.png",
+  "largeIcon": "largeIcon.png",
+  "extraLargeIcon": "logo.png",
+  "iconColor": "#1f3a5f",
+  "resolution": "1920x1080",
+  "disableBackHistoryAPI": true,
+  "inAppVoiceIntent": "{\"intent\":\"$INTENT\",\"intentParam\":\"$INTENT_PARAM\",\"languageCode\":\"$LANG_CODE\"}"
+}

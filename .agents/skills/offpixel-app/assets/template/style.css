@@ -1,0 +1,63 @@
+/* Made for 1920 x 1080 and webOS 6 (Chromium 79): no `inset`, no `gap` in flex boxes, no `aspect-ratio`. */
+* { box-sizing: border-box; margin: 0; }
+
+html, body {
+  width: 1920px;
+  height: 1080px;
+  overflow: hidden;
+  background: #0b0f16;
+  color: #fff;
+  font-family: sans-serif;
+}
+
+body {
+  /* 60 px above and below and 80 px at the sides stay free, as on the home screen. */
+  padding: 60px 80px;
+  background: linear-gradient(160deg, #1f3a5f 0%, #0b0f16 60%);
+}
+
+h1 { font-size: 76px; font-weight: 700; }
+#status { margin-top: 16px; font-size: 32px; color: rgba(255, 255, 255, 0.7); }
+
+#cards {
+  position: absolute;
+  left: 80px;
+  right: 80px;
+  bottom: 120px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-gap: 40px;
+}
+
+.card {
+  height: 320px;
+  padding: 36px;
+  border: 0;
+  border-radius: 28px;
+  background: rgba(255, 255, 255, 0.1);
+  color: inherit;
+  font: inherit;
+  font-size: 40px;
+  font-weight: 600;
+  text-align: left;
+  outline: none;
+  /* Only `transform` and `opacity` move smoothly on a TV. */
+  transition: transform 0.2s ease-out;
+}
+
+.card small { display: block; margin-top: 12px; font-size: 28px; font-weight: 400; opacity: 0.7; }
+
+/* Seen from the sofa: the focus has to be obvious. */
+.card:focus { transform: scale(1.08); background: #fff; color: #10151d; }
+
+#problem {
+  position: absolute;
+  left: 80px;
+  right: 80px;
+  bottom: 40px;
+  padding: 24px;
+  border-radius: 16px;
+  background: #7a1420;
+  font-size: 24px;
+  white-space: pre-wrap;
+}

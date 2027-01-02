@@ -63,6 +63,9 @@ microphone and takes about 80 MB of memory. It replaces LG's voice recognition; 
 
 <p align="center"><img src="docs/images/voice.jpg" alt="A pill at the lower edge of the screen says: Searching YouTube for live jazz in Paris" width="720"></p>
 
+**Your own apps.** Write one yourself, or let a coding agent do it: [a prompt to copy, a template and a script](docs/apps.md) bring it onto the TV, with a
+tile of its own on the home screen.
+
 **LG's services.** ThinQ, AI analysis, Alexa and a few others can be switched off if you do not use them. Until you do, they stay as they
 are.
 
@@ -182,6 +185,7 @@ ssh -i ~/Library/Application\ Support/Offpixel/id_ed25519 root@<tv>
 ```
 
 You can change wallpapers, tiles, the startup logo and more without touching the code. [docs/personal.md](docs/personal.md) shows how.
+[docs/apps.md](docs/apps.md) is about apps of your own.
 If you do want to change the code, alone or with a coding agent, this builds it and puts it on the TV:
 
 ```sh

@@ -14,6 +14,6 @@ target/
 /app/src-tauri/target/
 /app/src-tauri/gen/
 
-# Notes for local tools
-/AGENTS.md
-/CLAUDE.md
+# Settings of local tools
+/.claude/settings.local.json
+/CLAUDE.local.md
