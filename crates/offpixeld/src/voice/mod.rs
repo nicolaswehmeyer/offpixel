@@ -208,8 +208,58 @@ fn lgs_voice(on: bool) -> std::io::Result<()> {
         .map(|(k, v)| format!("{}:{}", quote(k), v.as_bool() == Some(true)));
     let text = format!("{{{}}}\n", pairs.collect::<Vec<_>>().join(","));
     crate::early::write(LEAN_CONF, &text, 0o644)?;
+    let alerts = on.then(Alerts::watch).flatten();
     lean();
+    if let Some(alerts) = alerts {
+        // Not for the settings to wait for.
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_secs(12));
+            drop(alerts);
+        });
+    }
     Ok(())
+}
+
+/// webOS keeps the presses of the microphone key that nobody took and hands them to LG's service as soon as it is back. It
+/// answers with a dialog over the whole screen that nobody has asked for. This closes it.
+struct Alerts(std::process::Child);
+
+impl Alerts {
+    fn watch() -> Option<Alerts> {
+        const NOTIFICATION: &str = "luna://com.webos.notification";
+        let ask = format!("{NOTIFICATION}/getAlertNotification");
+        let mut child = luna::subscribe(&ask, "{\"subscribe\":true}").ok()?;
+        let replies = luna::replies(&mut child);
+        std::thread::spawn(move || {
+            for reply in replies {
+                if let Some(id) = alert_of_lgs_voice(&reply) {
+                    let which = format!("{{\"alertId\":{}}}", quote(&id));
+                    luna::call(&format!("{NOTIFICATION}/closeAlert"), &which);
+                }
+            }
+        });
+        Some(Alerts(child))
+    }
+}
+
+impl Drop for Alerts {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+/// The id of an alert, if LG's voice has raised it. Ids begin with the name of who did.
+fn alert_of_lgs_voice(reply: &Value) -> Option<String> {
+    match reply {
+        Value::Obj(all) => {
+            let id = all.get("alertId").and_then(Value::as_str);
+            let id = id.filter(|id| id.contains("voice")).map(str::to_owned);
+            id.or_else(|| all.values().find_map(alert_of_lgs_voice))
+        }
+        Value::Arr(all) => all.iter().find_map(alert_of_lgs_voice),
+        _ => None,
+    }
 }
 
 /// The group "voice" alone, at once.
@@ -747,6 +797,21 @@ mod tests {
         let c = read_config(r#"{"on":true,"language":"de","name":"Jarvis"}"#);
         assert_eq!((c.on, &*c.language, &*c.name), (true, "de", "Jarvis"));
         assert_eq!(read_config(r#"{"language":"../x"}"#).language, "auto");
+    }
+
+    #[test]
+    fn only_the_alert_of_lgs_voice_is_closed() {
+        let read = |s: &str| alert_of_lgs_voice(&offpixel_json::parse(s).unwrap());
+        let voice = r#"{"alertAction":"open","alertInfo":{"alertId":"com.webos.service.voiceconductor-1"}}"#;
+        assert_eq!(
+            read(voice).as_deref(),
+            Some("com.webos.service.voiceconductor-1")
+        );
+        assert_eq!(
+            read(r#"{"alertInfo":{"alertId":"com.webos.service.update-1"}}"#),
+            None
+        );
+        assert_eq!(read(r#"{"subscribed":true,"returnValue":true}"#), None);
     }
 
     #[test]
