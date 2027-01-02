@@ -9,12 +9,14 @@
 //! others: https://github.com/arcataroger/webos-voice-search and https://github.com/xrogers/lgvoiceassist (both MIT).
 
 use super::msbc;
+use offpixel_json::Value;
 use std::ffi::{c_int, c_short, c_ulong, c_void};
 use std::fs::File;
 use std::io::Read;
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
+use std::sync::Mutex;
 use std::time::Duration;
 
 /// `KEY_VOICECOMMAND` of LG's remotes.
@@ -179,7 +181,7 @@ impl Remote {
             .flatten()
             .find_map(|d| {
                 let about = std::fs::read_to_string(d.path().join("device/uevent")).ok()?;
-                let address = address(&about)?;
+                let address = paired(addresses(&about)?)?;
                 let node = Path::new("/dev").join(d.file_name());
                 let file = open(node.to_str()?).ok()?;
                 Some(Remote { file, address })
@@ -235,16 +237,45 @@ impl Remote {
     }
 }
 
-/// From the kernel's description of a Bluetooth device, if it is one of LG's remotes.
-fn address(uevent: &str) -> Option<String> {
+/// The addresses in the kernel's description of a Bluetooth device, if it is one of LG's remotes. One is the remote's, the
+/// other belongs to the TV, and which is which differs: on webOS 6 `HID_PHYS` is the remote.
+fn addresses(uevent: &str) -> Option<Vec<String>> {
     let value = |key: &str| uevent.lines().find_map(|l| l.strip_prefix(key));
     let bluetooth = value("HID_ID=")?.starts_with("0005:");
     let lg = value("HID_NAME=")?.starts_with("LGE MR");
-    let address = value("HID_UNIQ=")?.trim().to_ascii_lowercase();
-    let good = address.len() == 17
-        && address.split(':').count() == 6
-        && address.bytes().all(|b| b.is_ascii_hexdigit() || b == b':');
-    (bluetooth && lg && good).then_some(address)
+    let good = |a: &String| {
+        a.len() == 17
+            && a.split(':').count() == 6
+            && a.bytes().all(|b| b.is_ascii_hexdigit() || b == b':')
+    };
+    let all = ["HID_PHYS=", "HID_UNIQ="].into_iter().filter_map(value);
+    let all: Vec<String> = all
+        .map(|a| a.trim().to_ascii_lowercase())
+        .filter(good)
+        .collect();
+    (bluetooth && lg && !all.is_empty()).then_some(all)
+}
+
+/// The one of them webOS knows as a paired device.
+fn paired(addresses: Vec<String>) -> Option<String> {
+    static KNOWN: Mutex<Vec<String>> = Mutex::new(Vec::new());
+    let mut known = KNOWN.lock().unwrap();
+    let mut pick = |refresh: bool| {
+        if refresh {
+            *known = devices();
+        }
+        addresses.iter().find(|a| known.contains(a)).cloned()
+    };
+    pick(false).or_else(|| pick(true))
+}
+
+fn devices() -> Vec<String> {
+    let reply = crate::luna::call("luna://com.webos.service.bluetooth2/device/getStatus", "{}");
+    let Some(Value::Arr(all)) = reply.as_ref().and_then(|r| r.get("devices")) else {
+        return Vec::new();
+    };
+    let address = |d: &Value| Some(d.get("address")?.as_str()?.to_ascii_lowercase());
+    all.iter().filter_map(address).collect()
 }
 
 /// The frames are where their first byte says so: two in each report.
@@ -302,22 +333,18 @@ mod tests {
     }
 
     #[test]
-    fn an_address_comes_from_a_remote_only() {
+    fn addresses_come_from_a_remote_only() {
         // Put together here, so that no address stands in the source.
-        let mac = ["0A"; 6].join(":");
+        let (remote, tv) = (["0A"; 6].join(":"), ["0b"; 6].join(":"));
         let about = |bus: &str, name: &str| {
-            format!("DRIVER=hid-generic\nHID_ID={bus}:0000000F:00003412\nHID_NAME={name}\nHID_PHYS=\nHID_UNIQ={mac}\n")
+            format!("DRIVER=hid-generic\nHID_ID={bus}:0000000F:00003412\nHID_NAME={name}\nHID_PHYS={remote}\nHID_UNIQ={tv}\n")
         };
-        assert_eq!(
-            address(&about("0005", "LGE MR21")),
-            Some(mac.to_lowercase())
-        );
-        assert_eq!(address(&about("0003", "LGE MR21")), None, "USB");
-        assert_eq!(address(&about("0005", "Keyboard")), None);
-        assert_eq!(
-            address("HID_ID=0005:1\nHID_NAME=LGE MR21\nHID_UNIQ=\"}\n"),
-            None
-        );
+        let both = Some(vec![remote.to_lowercase(), tv.clone()]);
+        assert_eq!(addresses(&about("0005", "LGE MR21")), both);
+        assert_eq!(addresses(&about("0003", "LGE MR21")), None, "USB");
+        assert_eq!(addresses(&about("0005", "Keyboard")), None);
+        let bad = "HID_ID=0005:1\nHID_NAME=LGE MR21\nHID_PHYS=\nHID_UNIQ=\"}\n";
+        assert_eq!(addresses(bad), None);
     }
 
     #[test]
