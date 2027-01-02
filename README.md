@@ -59,7 +59,7 @@ the screen.
 
 **Voice control that stays at home.** Hold the microphone button and say "play Stranger Things on Netflix" or "it's too loud". The speech
 model runs on the TV itself, in English, German, French or Spanish, without LG, an account or a server. It needs a Magic Remote with a
-microphone and takes 50 to 60 MB of memory while you use the remote. Off until you switch it on. [How it works](docs/voice.md).
+microphone and takes about 80 MB of memory. It replaces LG's voice recognition; one switch brings that back. [How it works](docs/voice.md).
 
 **LG's services.** ThinQ, AI analysis, Alexa, LG's voice assistant and a few others can be switched off if you do not use them. Until you do, everything
 stays as it is.
@@ -166,7 +166,7 @@ There is no telemetry and no account. These are all the connections Offpixel mak
 - **[Open-Meteo](https://open-meteo.com)**, every half hour while the home screen is in front, if you turned on the weather.
 - **[GeoJS](https://www.geojs.io)**, to find out which city you are in, if you turned on the weather and did not choose a place.
 - **Your own router**, once a minute while the home screen is in front, to notice when the internet is gone.
-- **Hugging Face**, to download the speech model when you switch voice control on or change its language. What you say never leaves the TV.
+- **Hugging Face**, to download the speech model once, and again if you change its language. What you say never leaves the TV.
 - **Your cameras and your server with photos and videos**, if you entered any.
 
 The service behind the settings menu can only be reached from the TV itself and turns web pages away.

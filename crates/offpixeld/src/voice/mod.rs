@@ -47,8 +47,10 @@ const LONGEST: Duration = Duration::from_secs(15);
 const PATIENCE: Duration = Duration::from_secs(45);
 /// A shorter press is a slip.
 const SHORTEST: Duration = Duration::from_millis(250);
-/// The model is loaded with the first key of the remote and leaves this long after the last.
-const STAYS: Duration = Duration::from_secs(600);
+/// How often to look whether everything is ready, while nobody presses anything.
+const CARE: Duration = Duration::from_secs(20);
+/// How old the list of apps may get.
+const APPS_LAST: Duration = Duration::from_secs(600);
 
 // ---- settings --------------------------------------------------------------------------------------------
 
@@ -80,14 +82,8 @@ impl Config {
     }
 
     fn language(&self) -> String {
-        let tv = || {
-            let info = std::fs::read_to_string("/var/luna/preferences/localeInfo").ok()?;
-            let info = offpixel_json::parse(&info).ok()?;
-            let locale = info.path(&["localeInfo", "locales", "UI"])?.as_str()?;
-            Some(locale.split('-').next()?.to_owned())
-        };
         let wanted = match &*self.language {
-            "auto" => tv().unwrap_or_default(),
+            "auto" => tv_language().unwrap_or_default(),
             l => l.into(),
         };
         let known = model::LANGUAGES.contains(&&*wanted);
@@ -97,6 +93,14 @@ impl Config {
             "en".into()
         }
     }
+}
+
+/// The language of the TV's own menus.
+fn tv_language() -> Option<String> {
+    let info = std::fs::read_to_string("/var/luna/preferences/localeInfo").ok()?;
+    let info = offpixel_json::parse(&info).ok()?;
+    let locale = info.path(&["localeInfo", "locales", "UI"])?.as_str()?;
+    Some(locale.split('-').next()?.to_owned())
 }
 
 fn read_config(text: &str) -> Config {
@@ -218,6 +222,31 @@ fn lean() {
     let _ = c.status();
 }
 
+/// Ours takes the place of LG's unless the user says otherwise: it is on from the start, where the TV speaks a language we
+/// understand. LG's voice stays until the model is there. Whoever has ever used the switch is not asked again.
+pub fn begin(link: Link) {
+    let undecided = || !Path::new(CONFIG).exists();
+    // The home screen and the network come first.
+    std::thread::sleep(Duration::from_secs(90));
+    while undecided() {
+        let ours = tv_language().is_some_and(|l| model::LANGUAGES.contains(&&*l));
+        if !ours || !is_possible() {
+            return;
+        }
+        if !BUSY.swap(true, Ordering::SeqCst) {
+            let mut config = Config::load();
+            config.on = true;
+            let done = undecided() && apply(&mut config, &link).is_ok();
+            BUSY.store(false, Ordering::SeqCst);
+            link.send(&state().unwrap_or_default());
+            if done {
+                return;
+            }
+        }
+        std::thread::sleep(Duration::from_secs(1800)); // no internet, perhaps
+    }
+}
+
 /// Keeps the process going while voice control is on.
 pub fn watch() {
     let Ok(me) = std::env::current_exe() else {
@@ -272,13 +301,14 @@ pub fn run() {
         engine: None,
         apps: Vec::new(),
         closing: None,
+        asked: Instant::now(),
+        tries: 0,
     };
     let mut keys = Keys::open();
-    let mut used = Instant::now();
     loop {
         // Devices are opened anew now and then: after standby an old handle may be deaf without saying so.
         let files: Vec<_> = keys.files().collect();
-        let quiet = !remote::wait(&files, Duration::from_secs(20)).contains(&true);
+        let quiet = !remote::wait(&files, CARE).contains(&true);
         let presses = if quiet { Ok(Vec::new()) } else { keys.read() };
         if quiet || presses.is_err() {
             let new = Keys::open();
@@ -289,16 +319,13 @@ pub fn run() {
         }
         let presses = presses.unwrap_or_default();
         if presses.iter().any(|p| p.down) {
-            used = Instant::now();
             voice.warm();
         }
         if presses.iter().any(|p| p.down && p.code == MICROPHONE) && is_ours() {
             voice.conversation(&keys);
-            used = Instant::now();
         }
-        if used.elapsed() > STAYS {
-            voice.engine = None;
-            voice.hud.close();
+        if quiet {
+            voice.care();
         }
     }
 }
@@ -311,6 +338,10 @@ struct Voice {
     apps: Vec<commands::App>,
     /// The last microphone that was closed, until it is certain.
     closing: Option<std::thread::JoinHandle<()>>,
+    /// When the apps were asked for.
+    asked: Instant,
+    /// How often the pill was started without showing up.
+    tries: u32,
 }
 
 /// A question asked while the key was still down.
@@ -329,14 +360,52 @@ enum Heard {
 }
 
 impl Voice {
+    /// Has everything ready before anybody asks: whoever takes the remote and presses the microphone first must not lose
+    /// the beginning of the sentence. At boot this begins with the first quiet moment.
+    fn care(&mut self) {
+        if !is_ours() || !is_on() {
+            return;
+        }
+        if engine::is_memory_short() {
+            self.engine = None; // the app in front needs it more; the next key tries again
+            return;
+        }
+        self.warm();
+        if self.asked.elapsed() > APPS_LAST {
+            let names = self.names();
+            if let Some(engine) = &self.engine {
+                engine.expect(&self.language, &names);
+            }
+        }
+        // Without a restart after the installation it never comes.
+        self.tries = if self.hud.is_there() {
+            0
+        } else {
+            self.tries + 1
+        };
+        if (1..=5).contains(&self.tries) {
+            self.hud.start();
+        }
+    }
+
+    /// The names of the apps, read anew.
+    fn names(&mut self) -> Vec<String> {
+        self.asked = Instant::now();
+        let apps = act::apps();
+        if !apps.is_empty() {
+            self.apps = apps;
+        }
+        let mut names: Vec<String> = self.apps.iter().map(|a| a.title.clone()).collect();
+        names.push(self.config.name.clone());
+        names
+    }
+
     /// Loads the model if it is not there. Called with every key, because then the microphone may be next.
     fn warm(&mut self) -> Option<&'static str> {
         if self.engine.as_mut().is_some_and(Engine::is_alive) {
             return None;
         }
-        self.apps = act::apps();
-        let mut names: Vec<String> = self.apps.iter().map(|a| a.title.clone()).collect();
-        names.push(self.config.name.clone());
+        let names = self.names();
         match Engine::start(&self.language, &names) {
             Ok(engine) => {
                 self.engine = Some(engine);

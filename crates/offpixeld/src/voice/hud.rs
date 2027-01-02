@@ -54,15 +54,16 @@ impl Hud {
         s.shown.retain_mut(|to| writeln!(to, "{line}").is_ok());
     }
 
-    fn is_there(&self) -> bool {
+    pub fn is_there(&self) -> bool {
         !self.0.lock().unwrap().shown.is_empty()
     }
 
-    /// Has the program started, which then waits out of sight. The app manager takes its time, so it is asked with the
-    /// first key of the remote and not only with the microphone's.
+    /// Has the program started, which then waits out of sight. The app manager takes more than a second, so it is
+    /// asked long before anybody speaks.
     pub fn start(&self) {
         if !self.is_there() {
             std::thread::spawn(|| {
+                crate::early::wait_for_webos();
                 let ask = format!("{{\"id\":\"{APP}\",\"noSplash\":true,\"spinner\":false}}");
                 luna::call("luna://com.webos.applicationManager/launch", &ask)
             });
@@ -77,7 +78,8 @@ impl Hud {
             return;
         }
         self.start();
-        let until = Instant::now() + Duration::from_millis(1200);
+        // Somebody is speaking already, so this must not take long.
+        let until = Instant::now() + Duration::from_millis(150);
         while !self.is_there() && Instant::now() < until {
             std::thread::sleep(Duration::from_millis(20));
         }
@@ -112,13 +114,6 @@ impl Hud {
 
     pub fn hide(&self) {
         self.say("hide", &("", vec![]));
-    }
-
-    /// Ends the program.
-    pub fn close(&self) {
-        let mut s = self.0.lock().unwrap();
-        s.now.clear();
-        s.shown.clear();
     }
 }
 

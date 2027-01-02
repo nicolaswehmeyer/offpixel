@@ -1,7 +1,7 @@
 //! What is to be seen of voice control: a pill at the lower edge of the screen, above whatever app is in front. It is this
 //! program again, started by webOS under an app id of its own, so that it lives and ends apart from the home screen.
 //!
-//! The daemon tells it what to show (`crates/offpixeld/src/voice/hud.rs`). It waits out of sight while the remote is in use, and ends when the
+//! The daemon tells it what to show (`crates/offpixeld/src/voice/hud.rs`). It waits out of sight for the next time, and ends when the
 //! daemon closes the connection.
 
 use crate::gfx::{rect, rgb, Align, Gfx, Icon, Spring, Style, BLACK, WHITE};

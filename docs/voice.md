@@ -1,7 +1,8 @@
 # Voice control
 
 Hold the microphone button of the Magic Remote, speak, let go. The TV understands it by itself: no account, no server, and no LG.
-Settings, General, **Voice Control** switches it on. It is off until then, and LG's voice stays as it was.
+It takes the place of LG's voice recognition by itself if the TV's menus are in one of its languages, as soon as the speech model (about 35 MB) has been
+downloaded. Settings, General, **Voice Control** switches it off and brings LG's voice back.
 
 ## What it understands
 
@@ -31,7 +32,7 @@ an English title in a German sentence can go wrong.
   listens, as on any TV or computer.
 - Neither sound nor text is stored or logged.
 - The recogniser runs as `nobody`, and so does a program of your own (see below).
-- The only connection is the download of the speech model when you switch voice control on or change the language.
+- The only connection is the download of the speech model, once and again when you change the language.
 
 ## The parts
 
@@ -42,7 +43,8 @@ an English title in a German sentence can go wrong.
 | `crates/offpixel-ui/src/hud.rs` | The pill on the screen, a small window above the app in front. webOS knows it from the first restart after the installation on; until then LG's own messages take its place |
 | `/var/lib/webosbrew/offpixel-voice` | The speech model, 37 to 40 MB, and the speech detector Silero VAD. Gone when you switch voice control off |
 
-The model is loaded when you press the first button on the remote, and leaves the memory ten minutes after the last one.
+The model and the pill are ready from about half a minute after the home screen on, so nothing has to be pressed first. Should memory run
+short, the model goes, and comes back with the next button.
 
 LG's own voice service has to go, or both would answer. Switching voice control on also switches **LG Voice** off under Settings, Homebrew, LG
 Services. LG's assistant, voice search inside apps and USB microphones stop working. It comes back when you switch voice control off, unless it was off before.
@@ -52,6 +54,7 @@ Measured on an OLED C1 (webOS 6.5.3, four Cortex-A55) with synthetic recordings 
 | | |
 |---|---|
 | Memory with the model loaded | 49 MB (German and French), 56 MB (English); 5 to 13 MB more while recognising |
+| The pill, waiting out of sight | 22 MB |
 | Loading the model | 1.1 s |
 | German, 0.9 to 2.4 s of speech, two threads | 0.5 to 0.9 s |
 | English, 0.6 to 2.3 s of speech, two threads | 0.3 to 0.8 s |

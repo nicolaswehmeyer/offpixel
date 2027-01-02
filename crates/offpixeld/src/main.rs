@@ -169,6 +169,8 @@ fn main() {
     std::thread::spawn(home::watch_chooser);
     std::thread::spawn(voice::watch);
     let l = link.clone();
+    std::thread::spawn(move || voice::begin(l));
+    let l = link.clone();
     std::thread::spawn(move || {
         if early::look_after() {
             l.send(early::state().unwrap_or("early off")); // the settings may be open, or open later

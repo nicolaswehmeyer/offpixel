@@ -1035,8 +1035,8 @@ impl Page {
             Page::Voice => {
                 let voice = st.voice.clone().unwrap_or_default();
                 let mut rows = vec![
-                    Row::new("Voice Control", Show::Switch(voice.on), Do::Voice(!voice.on))
-                        .hint("Hold the microphone button and speak. Everything you say is understood on the TV and stays there. Downloads a speech model of about 35 MB and turns off LG's voice assistant."),
+                    Row::new("Local Voice Control", Show::Switch(voice.on), Do::Voice(!voice.on))
+                        .hint("Replaces LG's voice recognition. Hold the microphone button and speak; what you say is understood on the TV and stays there. Off brings LG's voice back."),
                     select("voice/language", "Language", &[("auto", "Same as TV"), ("en", "English"), ("de", "Deutsch"), ("es", "Español"), ("fr", "Français")])
                         .hint("The language you speak. Changing it downloads another speech model."),
                 ];

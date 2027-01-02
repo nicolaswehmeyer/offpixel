@@ -74,10 +74,15 @@ impl Engine {
             from,
             asked: 0,
         };
+        engine.expect(language, names);
+        engine
+    }
+
+    /// Tells it which names to think of.
+    pub fn expect(&self, language: &str, names: &[String]) {
         let mut expected: Vec<&str> = words::expected(language).to_vec();
         expected.extend(names.iter().map(String::as_str));
-        engine.tell(b'w', expected.join("\n").as_bytes());
-        engine
+        self.tell(b'w', expected.join("\n").as_bytes());
     }
 
     fn tell(&self, kind: u8, data: &[u8]) {
@@ -130,6 +135,11 @@ impl Drop for Engine {
 fn answer_to(line: &str, number: u32) -> Option<&str> {
     let (n, text) = line.strip_prefix("text ")?.split_once(' ')?;
     (n.parse() == Ok(number)).then(|| text.trim())
+}
+
+/// Time to give ours back.
+pub fn is_memory_short() -> bool {
+    free_memory().is_some_and(|kb| kb < NEEDED_KB / 2)
 }
 
 fn free_memory() -> Option<u64> {

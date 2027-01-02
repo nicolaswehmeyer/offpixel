@@ -6,7 +6,8 @@ webOS version, and what happened. There is a form for it under Issues.
 ## Before you change something
 
 - **Everything on until the user turns it off.** Do not disable an LG feature because you do not use it. Say in plain words
-  what stops working, and make it possible to undo.
+  what stops working, and make it possible to undo. The one exception is [voice control](docs/voice.md): two programs cannot answer the
+  same key, so ours replaces LG's, and one switch brings LG's back.
 - **No writes to system partitions.** Bind mounts, `/var/lib/webosbrew` and the app's own folder are enough.
 - **No built-in household.** Addresses, names and accounts come from the TV or the user.
 - **No code or files from LG**, and nothing under a licence that Apache-2.0 cannot take in. That includes GPL code from
