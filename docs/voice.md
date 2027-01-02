@@ -25,7 +25,7 @@ an English title in a German sentence can go wrong.
 ## Privacy
 
 - The microphone is in the remote. The TV opens it when the button goes down and closes it when the button comes up, after 15 seconds at the
-  latest. While it is open, a red microphone is on the screen.
+  latest. The sign on the screen comes first, a red microphone, then the microphone opens.
 - Only the button can open it. The daemon reads it from the input device of the Magic Remote. Keys sent by phones or over the network arrive on
   another device, and there is no command, socket or web address for it. Somebody who has root on the TV could of course write a program that
   listens, as on any TV or computer.
@@ -39,21 +39,22 @@ an English title in a German sentence can go wrong.
 |---|---|
 | `crates/offpixeld/src/voice` | Reads the button, decodes the sound (mSBC), finds the command and carries it out. A process of its own, `offpixeld --voice`. If it ends unexpectedly, the daemon closes the microphone and starts it again |
 | `crates/offpixel-voice` | Speech to text with [TinyASR](https://github.com/dkaraush/tinyasr), which is written in Rust as well |
-| `crates/offpixel-ui/src/hud.rs` | The pill on the screen, a small window above the app in front |
+| `crates/offpixel-ui/src/hud.rs` | The pill on the screen, a small window above the app in front. webOS knows it from the first restart after the installation on; until then LG's own messages take its place |
 | `/var/lib/webosbrew/offpixel-voice` | The speech model, 37 to 40 MB, and the speech detector Silero VAD. Gone when you switch voice control off |
 
 The model is loaded when you press the first button on the remote, and leaves the memory ten minutes after the last one.
 
 LG's own voice service has to go, or both would answer. Switching voice control on also switches **LG Voice** off under Settings, Homebrew, LG
-Services. LG's assistant, voice search inside apps and USB microphones stop working. It comes back when you switch voice control off.
+Services. LG's assistant, voice search inside apps and USB microphones stop working. It comes back when you switch voice control off, unless it was off before.
 
 Measured on an OLED C1 (webOS 6.5.3, four Cortex-A55) with synthetic recordings and the home screen in front:
 
 | | |
 |---|---|
-| Memory with the model loaded | 49 MB, 62 MB while recognising |
+| Memory with the model loaded | 49 MB (German and French), 56 MB (English); 5 to 13 MB more while recognising |
 | Loading the model | 1.1 s |
-| One to two and a half seconds of speech, two threads | 0.5 to 0.9 s |
+| German, 0.9 to 2.4 s of speech, two threads | 0.5 to 0.9 s |
+| English, 0.6 to 2.3 s of speech, two threads | 0.3 to 0.8 s |
 
 That processor has instructions for dot products, which make it a third faster, but its kernel does not say so. Therefore the package has two
 builds, and the daemon tries which one runs. Recognition begins in the first pause while the button is still down, so part of that time passes

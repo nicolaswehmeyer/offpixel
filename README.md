@@ -59,7 +59,7 @@ the screen.
 
 **Voice control that stays at home.** Hold the microphone button and say "play Stranger Things on Netflix" or "it's too loud". The speech
 model runs on the TV itself, in English, German, French or Spanish, without LG, an account or a server. It needs a Magic Remote with a
-microphone and takes 50 MB of memory while you use the remote. Off until you switch it on. [How it works](docs/voice.md).
+microphone and takes 50 to 60 MB of memory while you use the remote. Off until you switch it on. [How it works](docs/voice.md).
 
 **LG's services.** ThinQ, AI analysis, Alexa, LG's voice assistant and a few others can be switched off if you do not use them. Until you do, everything
 stays as it is.

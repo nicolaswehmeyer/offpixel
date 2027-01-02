@@ -59,8 +59,10 @@ copy_voice() {
     ln "$APP/offpixel-ui" "$APP/icon.png" "$VOICE/"
     ln "$APP/assets/fonts/icons.ttf" "$VOICE/assets/fonts/"
     for set in open local; do
-        [ -d "$APP/assets/fonts/$set" ] || continue
-        mkdir "$VOICE/assets/fonts/$set"; ln "$APP/assets/fonts/$set"/* "$VOICE/assets/fonts/$set/"
+        mkdir "$VOICE/assets/fonts/$set"
+        for f in "$APP/assets/fonts/$set"/*; do
+            if [ -f "$f" ]; then ln "$f" "$VOICE/assets/fonts/$set/"; fi
+        done
     done
     cp voice/appinfo.json "$VOICE/"
     chmod -R a+rX "$VOICE"

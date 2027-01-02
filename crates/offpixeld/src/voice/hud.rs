@@ -9,9 +9,10 @@ use crate::luna;
 use offpixel_json::quote;
 use std::io::Write;
 use std::os::fd::AsRawFd;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 pub const APP: &str = "org.webosbrew.offpixel.voice";
 const SOCKET: &str = "/tmp/offpixel-voice.sock";
@@ -53,13 +54,39 @@ impl Hud {
         s.shown.retain_mut(|to| writeln!(to, "{line}").is_ok());
     }
 
-    /// Has the program started if it is not there. The app manager takes its time, so nobody waits for it.
-    pub fn listening(&self) {
-        self.say("listening", &("Listening", vec![]));
-        if self.0.lock().unwrap().shown.is_empty() {
+    fn is_there(&self) -> bool {
+        !self.0.lock().unwrap().shown.is_empty()
+    }
+
+    /// Has the program started, which then waits out of sight. The app manager takes its time, so it is asked with the
+    /// first key of the remote and not only with the microphone's.
+    pub fn start(&self) {
+        if !self.is_there() {
             std::thread::spawn(|| {
                 let ask = format!("{{\"id\":\"{APP}\",\"noSplash\":true,\"spinner\":false}}");
                 luna::call("luna://com.webos.applicationManager/launch", &ask)
+            });
+        }
+    }
+
+    /// The sign that the microphone is about to open. Returns when it is on the screen: ours, or LG's own message where the
+    /// app manager does not know our program yet, as before the first restart after the installation.
+    pub fn listening(&self, language: &str) {
+        self.say("listening", &("Listening", vec![]));
+        if self.is_there() {
+            return;
+        }
+        self.start();
+        let until = Instant::now() + Duration::from_millis(1200);
+        while !self.is_there() && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        if !self.is_there() {
+            toast(match language {
+                "de" => "Mikrofon an",
+                "fr" => "Micro ouvert",
+                "es" => "Micrófono abierto",
+                _ => "Microphone on",
             });
         }
     }
@@ -75,18 +102,11 @@ impl Hud {
         self.send(&line);
     }
 
-    /// For a result. Without the pill, as before the first restart after the installation, LG's own message shows
-    /// what was heard.
+    /// For a result. Without the pill, LG's own message shows what was heard.
     pub fn result(&self, kind: &str, said: &Said, heard: &str) {
         self.say(kind, said);
-        if self.0.lock().unwrap().shown.is_empty() && !heard.is_empty() {
-            let text: String = heard.chars().take(120).collect();
-            let ask = format!(
-                "{{\"message\":{},\"sourceId\":\"{}\",\"noaction\":true}}",
-                quote(&text),
-                crate::OUR_APP
-            );
-            luna::call("luna://com.webos.notification/createToast", &ask);
+        if !self.is_there() && !heard.is_empty() {
+            toast(&heard.chars().take(120).collect::<String>());
         }
     }
 
@@ -102,6 +122,15 @@ impl Hud {
     }
 }
 
+fn toast(text: &str) {
+    let ask = format!(
+        "{{\"message\":{},\"sourceId\":\"{}\",\"noaction\":true}}",
+        quote(text),
+        crate::OUR_APP
+    );
+    luna::call("luna://com.webos.notification/createToast", &ask);
+}
+
 fn line(kind: &str, (text, parts): &Said) -> String {
     let clean = |s: &str| s.replace(|c: char| c.is_control(), " ");
     let mut line = format!("{kind}\t{text}");
@@ -112,7 +141,7 @@ fn line(kind: &str, (text, parts): &Said) -> String {
     line
 }
 
-/// Whether the other end is our own program. Apps cannot write into each other's folders.
+/// Whether the other end is our own program: the very file, whatever its jail calls it. Its folder belongs to root.
 fn is_ours(stream: &UnixStream) -> bool {
     #[repr(C)]
     #[derive(Default)]
@@ -126,9 +155,11 @@ fn is_ours(stream: &UnixStream) -> bool {
     }
     let (mut peer, mut size) = (Peer::default(), size_of::<Peer>() as u32);
     let asked = unsafe { getsockopt(stream.as_raw_fd(), 1, 17, &mut peer, &mut size) };
+    let file = |path: String| std::fs::metadata(path).map(|m| (m.dev(), m.ino())).ok();
+    let theirs = file(format!("/proc/{}/exe", peer.process));
     asked == 0
-        && std::fs::read_link(format!("/proc/{}/exe", peer.process))
-            .is_ok_and(|exe| exe.ends_with(format!("{APP}/offpixel-ui")))
+        && theirs.is_some()
+        && theirs == file(format!("{}/{APP}/offpixel-ui", crate::home::APPS))
 }
 
 #[cfg(test)]

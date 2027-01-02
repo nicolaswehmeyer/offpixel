@@ -4,8 +4,8 @@
 use super::{model, words};
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::process::CommandExt;
-use std::process::{Child, ChildStdin, Command, Stdio};
-use std::sync::mpsc::{channel, Receiver};
+use std::process::{Child, Command, Stdio};
+use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::{Duration, Instant};
 
 const DIR: &str = "/var/lib/webosbrew/offpixel";
@@ -17,7 +17,8 @@ const PR_SET_NO_NEW_PRIVS: i32 = 38;
 
 pub struct Engine {
     child: Child,
-    to: Option<ChildStdin>,
+    /// Written by a thread of its own: a recogniser that hangs must never keep us from seeing the key come up.
+    to: Sender<Vec<u8>>,
     from: Receiver<String>,
     asked: u32,
 }
@@ -57,8 +58,18 @@ impl Engine {
                 }
             });
         }
-        let mut engine = Engine {
-            to: child.stdin.take(),
+        let (to, messages) = channel::<Vec<u8>>();
+        if let Some(mut pipe) = child.stdin.take() {
+            std::thread::spawn(move || {
+                for message in messages {
+                    if pipe.write_all(&message).is_err() {
+                        return;
+                    }
+                }
+            });
+        }
+        let engine = Engine {
+            to,
             child,
             from,
             asked: 0,
@@ -69,14 +80,11 @@ impl Engine {
         engine
     }
 
-    fn tell(&mut self, kind: u8, data: &[u8]) {
-        let Some(pipe) = &mut self.to else { return };
+    fn tell(&self, kind: u8, data: &[u8]) {
         let mut message = vec![kind];
         message.extend((data.len() as u32).to_le_bytes());
         message.extend(data);
-        if pipe.write_all(&message).is_err() {
-            self.to = None;
-        }
+        let _ = self.to.send(message); // if nobody takes it, there will be no answer
     }
 
     pub fn begin(&mut self) {
@@ -108,7 +116,7 @@ impl Engine {
     }
 
     pub fn is_alive(&mut self) -> bool {
-        self.to.is_some() && matches!(self.child.try_wait(), Ok(None))
+        matches!(self.child.try_wait(), Ok(None))
     }
 }
 

@@ -74,11 +74,13 @@ group() {
 
 # LG's process for the key goes first: as long as it is there, a press would reach it.
 group voice
-units $state voiceconductor voiceinput voiceinput_hidraw com.webos.service.microphone
-for f in voiceconductor voiceinput voiceinput_hidraw nlpmanager com.webos.service.microphone; do
+VOICE="voiceconductor voiceinput voiceinput_hidraw com.webos.service.microphone"
+[ $state = on ] || units off $VOICE
+for f in $VOICE nlpmanager; do
     cover $state /usr/sbin/$f
     [ $state = on ] || end "^/usr/sbin/$f( |\$)"
 done
+[ $state = off ] || units on $VOICE # only now, or the stand-in would be started
 [ "$1" != voice ] || exit 0
 
 group cloud

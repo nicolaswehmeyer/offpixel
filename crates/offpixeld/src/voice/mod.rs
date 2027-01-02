@@ -26,6 +26,7 @@ use offpixel_json::{quote, Value};
 use remote::{Keys, Remote, MICROPHONE};
 use std::io::{Read, Write};
 use std::os::unix::fs::MetadataExt;
+use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -42,6 +43,8 @@ const MEMORY_KB: u64 = 1_200_000;
 
 /// Nobody speaks longer to a TV. Whatever happens, the microphone is closed then.
 const LONGEST: Duration = Duration::from_secs(15);
+/// How long a program of the user's may think.
+const PATIENCE: Duration = Duration::from_secs(45);
 /// A shorter press is a slip.
 const SHORTEST: Duration = Duration::from_millis(250);
 /// The model is loaded with the first key of the remote and leaves this long after the last.
@@ -56,6 +59,8 @@ struct Config {
     language: String,
     /// What begins with this name goes to the handler, whatever follows.
     name: String,
+    /// LG's voice was off before we came, so it stays off when we go.
+    lgs_was_off: bool,
 }
 
 impl Config {
@@ -65,10 +70,11 @@ impl Config {
 
     fn save(&self) -> std::io::Result<()> {
         let text = format!(
-            "{{\"on\":{},\"language\":{},\"name\":{}}}\n",
+            "{{\"on\":{},\"language\":{},\"name\":{},\"lgVoiceWasOff\":{}}}\n",
             self.on,
             quote(&self.language),
-            quote(&self.name)
+            quote(&self.name),
+            self.lgs_was_off
         );
         crate::early::write(CONFIG, &text, 0o644)
     }
@@ -105,6 +111,7 @@ fn read_config(text: &str) -> Config {
             "auto".into()
         },
         name: word("name"),
+        lgs_was_off: v.get("lgVoiceWasOff").and_then(Value::as_bool) == Some(true),
     }
 }
 
@@ -146,7 +153,7 @@ pub fn handle(request: &str, link: &Link) {
     }
     let link = link.clone();
     std::thread::spawn(move || {
-        if let Err(why) = apply(&config, &link) {
+        if let Err(why) = apply(&mut config, &link) {
             link.send(&format!("voice error {why}"));
         }
         BUSY.store(false, Ordering::SeqCst);
@@ -154,7 +161,7 @@ pub fn handle(request: &str, link: &Link) {
     });
 }
 
-fn apply(config: &Config, link: &Link) -> Result<(), &'static str> {
+fn apply(config: &mut Config, link: &Link) -> Result<(), &'static str> {
     let was = Config::load().on;
     if config.on {
         // First everything that can go wrong. Until it is there, LG's voice stays as it is.
@@ -165,10 +172,14 @@ fn apply(config: &Config, link: &Link) -> Result<(), &'static str> {
             }
         })?;
     }
+    if config.on && !was {
+        let all = lean_config();
+        config.lgs_was_off = all.get("voice").and_then(Value::as_bool) == Some(true);
+    }
     config.save().map_err(|_| "storage")?;
     CHANGES.fetch_add(1, Ordering::SeqCst);
     if was != config.on {
-        lgs_voice(!config.on).map_err(|_| "storage")?;
+        lgs_voice(!config.on && !config.lgs_was_off).map_err(|_| "storage")?;
     }
     if !config.on {
         model::remove();
@@ -176,13 +187,17 @@ fn apply(config: &Config, link: &Link) -> Result<(), &'static str> {
     Ok(())
 }
 
-/// Switches LG's voice services back on or off, as the switch under LG Services does.
-fn lgs_voice(on: bool) -> std::io::Result<()> {
+fn lean_config() -> std::collections::BTreeMap<String, Value> {
     let text = std::fs::read_to_string(LEAN_CONF).unwrap_or_default();
-    let mut all = match offpixel_json::parse(&text) {
+    match offpixel_json::parse(&text) {
         Ok(Value::Obj(all)) => all,
         _ => Default::default(),
-    };
+    }
+}
+
+/// Switches LG's voice services back on or off, as the switch under LG Services does.
+fn lgs_voice(on: bool) -> std::io::Result<()> {
+    let mut all = lean_config();
     all.insert("voice".into(), Value::Bool(!on));
     let pairs = all
         .iter()
@@ -295,7 +310,15 @@ struct Voice {
     engine: Option<Engine>,
     apps: Vec<commands::App>,
     /// The last microphone that was closed, until it is certain.
-    closing: Option<std::thread::JoinHandle<bool>>,
+    closing: Option<std::thread::JoinHandle<()>>,
+}
+
+/// A question asked while the key was still down.
+struct Early {
+    number: u32,
+    /// How much had been said by then.
+    loud: u32,
+    text: Option<String>,
 }
 
 /// What came of a press.
@@ -317,6 +340,7 @@ impl Voice {
         match Engine::start(&self.language, &names) {
             Ok(engine) => {
                 self.engine = Some(engine);
+                self.hud.start();
                 None
             }
             Err(why) => {
@@ -348,12 +372,8 @@ impl Voice {
 
     /// From key down to key up. The microphone is open in here and nowhere else.
     fn listen(&mut self, keys: &Keys) -> Result<Heard, &'static str> {
-        if self
-            .closing
-            .take()
-            .is_some_and(|c| !c.join().unwrap_or(false))
-        {
-            return Err("The remote does not answer.");
+        if let Some(closing) = self.closing.take() {
+            let _ = closing.join();
         }
         let start = Instant::now();
         // A remote that has just woken up needs a moment to connect.
@@ -367,19 +387,23 @@ impl Voice {
                 None => std::thread::sleep(Duration::from_millis(30)),
             }
         };
-        self.hud.listening();
+        // First the sign, then the microphone, and only if the key is still down: waiting for the model, the remote or an
+        // answer may have taken a while.
+        self.hud.listening(&self.language);
         let engine = self
             .engine
             .as_mut()
             .ok_or("Voice control does not work on this TV.")?;
         engine.begin();
+        if !is_on() || !keys.is_down(MICROPHONE) {
+            return Ok(Heard::Nothing(false));
+        }
         let opened = remote.microphone(true);
-        let on = opened && is_on();
         let mut speech = Speech::default();
-        let mut early = None;
+        let mut early: Option<Early> = None;
         let mut lost = false;
         let mut decoder = msbc::Decoder::new();
-        while on && keys.is_down(MICROPHONE) && start.elapsed() < LONGEST {
+        while opened && keys.is_down(MICROPHONE) && start.elapsed() < LONGEST {
             remote::wait(&[&remote.file], Duration::from_millis(50));
             let mut samples = Vec::new();
             match remote.sound() {
@@ -400,19 +424,35 @@ impl Voice {
             if let Some(level) = speech.hear(&samples) {
                 self.hud.level(level);
             }
-            // A pause may be the end: start on what there is, so that the text is there when the key comes up.
-            if speech.pauses() && early.is_none_or(|(_, loud)| loud != speech.loud) {
-                early = Some((engine.ask(), speech.loud));
+            // A pause may be the end: start on what there is, so that the text is there when the key comes up. One at a
+            // time, or the last question would have to wait for all before it.
+            if let Some(e) = &mut early {
+                e.text = e
+                    .text
+                    .take()
+                    .or_else(|| engine.answer(e.number, Duration::ZERO));
+            }
+            let free = early
+                .as_ref()
+                .is_none_or(|e| e.text.is_some() && e.loud != speech.loud);
+            if speech.pauses() && free {
+                early = Some(Early {
+                    number: engine.ask(),
+                    loud: speech.loud,
+                    text: None,
+                });
             }
         }
         remote.microphone(false);
         let held = start.elapsed();
-        self.closing = Some(std::thread::spawn(move || remote.silence()));
+        self.closing = Some(std::thread::spawn(move || {
+            if !(0..10).any(|_| remote.silence()) {
+                // The daemon tries again, and starts us anew.
+                std::process::exit(1);
+            }
+        }));
         if !opened {
             return Err("The remote does not answer.");
-        }
-        if !on {
-            return Ok(Heard::Nothing(false));
         }
         if lost {
             return Err("The connection to the remote was lost.");
@@ -421,11 +461,15 @@ impl Voice {
             return Ok(Heard::Nothing(held < SHORTEST));
         }
         self.hud.say("thinking", &("One moment", vec![]));
-        let number = match early {
-            Some((number, loud)) if loud == speech.loud => number,
-            _ => engine.ask(),
+        let patience = Duration::from_secs(8);
+        let text = match early.filter(|e| e.loud == speech.loud) {
+            Some(e) => e.text.or_else(|| engine.answer(e.number, patience)),
+            None => {
+                let number = engine.ask();
+                engine.answer(number, patience)
+            }
         };
-        let Some(text) = engine.answer(number, Duration::from_secs(8)) else {
+        let Some(text) = text else {
             self.engine = None; // stuck; the next key starts a new one
             return Err("That took too long.");
         };
@@ -461,7 +505,10 @@ impl Voice {
             return ("problem", ("Not understood: {}", vec![text.into()]));
         }
         self.hud.say("thinking", &("{}", vec![text.into()]));
-        match handler(HANDLER, &self.language, text) {
+        let mut program = Command::new(HANDLER);
+        program.arg(&self.language);
+        engine::unprivileged(&mut program, 5);
+        match handler(program, text, PATIENCE) {
             Some(answer) if answer.is_empty() => ("done", ("{}", vec![text.into()])),
             Some(answer) => ("answer", ("{}", vec![answer])),
             None => ("problem", ("No answer", vec![])),
@@ -578,37 +625,43 @@ fn is_trusted(file: &Path) -> bool {
 }
 
 /// Gives the text to the program and waits for what it has to say. It runs as `nobody`, with an empty environment.
-fn handler(program: &str, language: &str, text: &str) -> Option<String> {
-    const PATIENCE: Duration = Duration::from_secs(45);
+fn handler(mut command: Command, text: &str, patience: Duration) -> Option<String> {
     const MOST: u64 = 4096;
-    let mut command = Command::new(program);
     command
-        .arg(language)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
-    engine::unprivileged(&mut command, 5);
+    command.process_group(0);
     let mut child = command.spawn().ok()?;
-    let _ = child.stdin.take()?.write_all(text.as_bytes());
+    if let Some(mut to) = child.stdin.take() {
+        let text = text.to_owned();
+        std::thread::spawn(move || to.write_all(text.as_bytes()));
+    }
     let out = child.stdout.take()?;
-    let reader = std::thread::spawn(move || {
+    let (say, said) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
         let mut all = Vec::new();
         let _ = out.take(MOST).read_to_end(&mut all);
-        all
+        let _ = say.send(all);
     });
-    let start = Instant::now();
-    while !reader.is_finished() && start.elapsed() < PATIENCE {
-        std::thread::sleep(Duration::from_millis(20));
+    let until = Instant::now() + patience;
+    let all = said.recv_timeout(patience).ok();
+    let mut fine = None;
+    while all.is_some() && fine.is_none() && Instant::now() < until {
+        match child.try_wait() {
+            Ok(Some(status)) => fine = Some(status.success()),
+            _ => std::thread::sleep(Duration::from_millis(10)),
+        }
     }
-    let done = reader.is_finished();
-    if !done {
-        let _ = child.kill();
+    // It and everything it has started.
+    extern "C" {
+        fn kill(process: i32, signal: i32) -> i32;
     }
-    let fine = child.wait().is_ok_and(|s| s.success());
-    let all = reader.join().ok()?;
-    let answer = String::from_utf8_lossy(&all);
+    unsafe { kill(-(child.id() as i32), 9) };
+    let _ = child.wait();
+    let answer = String::from_utf8_lossy(&all?).into_owned();
     let answer: Vec<&str> = answer.split_whitespace().collect();
-    (done && fine).then(|| answer.join(" "))
+    (fine == Some(true)).then(|| answer.join(" "))
 }
 
 #[cfg(test)]
@@ -657,6 +710,27 @@ mod tests {
             Field::Secret
         );
         assert_eq!(read(r#"{"returnValue":false}"#), Field::None);
+    }
+
+    #[test]
+    fn a_handler_gets_its_time_and_no_more() {
+        let run = |script: &str| {
+            let mut program = Command::new("sh");
+            program.args(["-c", script]);
+            let start = Instant::now();
+            let answer = handler(program, "hello", Duration::from_millis(600));
+            assert!(start.elapsed() < Duration::from_millis(1500), "{script}");
+            answer
+        };
+        assert_eq!(run("cat; echo ' you'").as_deref(), Some("hello you"));
+        assert_eq!(run("echo no; exit 1"), None);
+        assert_eq!(run("sleep 5; echo late"), None);
+        assert_eq!(
+            run("sleep 5 & echo early"),
+            None,
+            "its children hold the pipe"
+        );
+        assert_eq!(run("echo closed; exec >&-; sleep 5"), None);
     }
 
     #[test]

@@ -175,10 +175,11 @@ fn simple(words: &[Word]) -> Option<Command> {
     let number = words.iter().find_map(|w| w.number);
     let count = words.iter().filter(|w| !w.is(Filler)).count();
 
-    // The one command nobody wants by mistake: it has to be complete, and nothing may be left over.
-    let whole = has(SwitchOff) || (has(Off) && (has(Make) || has(Tv)));
+    // The one command nobody wants by mistake: it has to be complete, and nothing may be left over, not even a number or
+    // an "at". "TV off" is one, "is the TV off" is not.
+    let whole = has(SwitchOff) || (has(Off) && (has(Make) || (has(Tv) && words.len() == 2)));
     let named = has(Tv) || (has(SwitchOff) && count == 1);
-    if whole && named && !has(Sound) && only(&[Make, Off, SwitchOff, Tv, On]) == 0 {
+    if whole && named && number.is_none() && only(&[Make, Off, SwitchOff, Tv]) == 0 {
         return Some(Command::PowerOff);
     }
 
@@ -194,12 +195,14 @@ fn simple(words: &[Word]) -> Option<Command> {
         if let (Some(n), true) = (number, has(Sound)) {
             return (n <= 100).then_some(Command::Volume(n));
         }
+        // "Turn the heating up" is about something else.
+        let clear = has(Sound) || has(Loud) || has(Quiet) || only(&volume) == 0;
         let steps = number.unwrap_or(3).clamp(1, 20);
         // "moins fort" has both.
-        if has(Down) {
+        if has(Down) && clear {
             return Some(Command::Quieter(steps));
         }
-        if has(Up) {
+        if has(Up) && clear {
             return Some(Command::Louder(steps));
         }
         if has(Quiet) && count <= 3 {
@@ -251,7 +254,7 @@ fn simple(words: &[Word]) -> Option<Command> {
         return Some(Command::Key(Key::Back));
     }
     // "Close it", "play", "start playback".
-    if has(Close) && only(&[Close, Thing]) == 0 {
+    if has(Close) && count <= 2 && only(&[Close, Thing]) == 0 {
         return Some(Command::Close(None));
     }
     if has(Play) && only(&[Play, Thing, Make, On]) == 0 && (count == 1 || has(Thing)) {
@@ -563,6 +566,7 @@ mod tests {
                 ("Next episode", "Next"),
                 ("Go back", "Back"),
                 ("Turn off the TV.", "PowerOff"),
+                ("TV off", "PowerOff"),
                 ("Switch to HDMI 2.", "Input(2)"),
                 ("Go home.", "Home"),
             ],
@@ -673,6 +677,7 @@ mod tests {
                 ("Sube el volumen", "Louder(3)"),
                 ("Baja el volumen", "Quieter(3)"),
                 ("Silencio", "Mute(true)"),
+                ("Pon salsa en YouTube", "search youtube.leanback.v4 salsa"),
                 ("Pausa", "Pause"),
                 ("Apaga la tele", "PowerOff"),
             ],
@@ -689,6 +694,19 @@ mod tests {
             ("en", "Turn off the kitchen light"),
             ("en", "Don't turn off the TV"),
             ("en", "Off"),
+            ("en", "Turn off the TV at 10"),
+            ("en", "Is the TV off?"),
+            ("en", "The end"),
+            ("en", "Leave it"),
+            ("en", "Turn the heating up"),
+            ("de", "Schalte den Fernseher um 10 aus"),
+            ("de", "Ich gehe ab und zu fernsehen"),
+            ("de", "Schließlich"),
+            ("de", "Dreh die Heizung hoch"),
+            ("de", "Mach die Rollläden runter"),
+            ("fr", "Éteins la télé à 10"),
+            ("fr", "Un couple à la télé"),
+            ("es", "Salud"),
             ("en", "I was at home yesterday with my whole family"),
             ("en", "What is Netflix?"),
             ("de", "Jarvis, wie wird das Wetter morgen?"),

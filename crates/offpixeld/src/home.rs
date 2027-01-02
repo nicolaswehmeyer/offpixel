@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
-const APPS: &str = "/media/developer/apps/usr/palm/applications";
+pub const APPS: &str = "/media/developer/apps/usr/palm/applications";
 const CHOOSER: &str = "org.webosbrew.homechooser";
 const CHOICE: &str = "/var/lib/webosbrew/homechooser/home";
 const UNINSTALL: &str = "/var/lib/webosbrew/offpixel/uninstall.sh";

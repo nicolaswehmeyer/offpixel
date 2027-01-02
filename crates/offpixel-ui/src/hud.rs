@@ -1,7 +1,8 @@
 //! What is to be seen of voice control: a pill at the lower edge of the screen, above whatever app is in front. It is this
 //! program again, started by webOS under an app id of its own, so that it lives and ends apart from the home screen.
 //!
-//! The daemon tells it what to show (`crates/offpixeld/src/voice/hud.rs`). When there is nothing more to show, it ends.
+//! The daemon tells it what to show (`crates/offpixeld/src/voice/hud.rs`). It waits out of sight while the remote is in use, and ends when the
+//! daemon closes the connection.
 
 use crate::gfx::{rect, rgb, Align, Gfx, Icon, Spring, Style, BLACK, WHITE};
 use crate::lang::{self, fill};
@@ -9,7 +10,7 @@ use crate::sdl;
 use crate::shell::{self, Shell};
 use std::io::{BufRead, BufReader};
 use std::os::unix::net::UnixStream;
-use std::sync::mpsc::{channel, Receiver, TryRecvError};
+use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, TryRecvError};
 use std::time::{Duration, Instant};
 
 pub const APP_ID: &str = "org.webosbrew.offpixel.voice";
@@ -120,10 +121,18 @@ pub fn run(dir: &str) {
         Ok(g) => g,
         Err(e) => return eprintln!("cannot open a window: {e}"),
     };
-    if let Some(shell) = Shell::of(g.win) {
-        let (x, y) = ((1920 - SIZE.0) / 2, 1080 - SIZE.1);
-        shell.float(x, y, SIZE.0, SIZE.1);
-    }
+    let shell = Shell::of(g.win);
+    // Out of sight it is a dot in the corner, or it would be in the way of the pointer.
+    let place = |seen: bool| {
+        if let Some(shell) = &shell {
+            if seen {
+                shell.float((1920 - SIZE.0) / 2, 1080 - SIZE.1, SIZE.0, SIZE.1);
+            } else {
+                shell.float(0, 1078, 2, 2);
+            }
+        }
+    };
+    place(false);
     shell::register(APP_ID);
 
     let now = Instant::now();
@@ -139,32 +148,56 @@ pub fn run(dir: &str) {
         level: Spring::at(0.0),
     };
     let mut last = Instant::now();
+    let mut seen = false;
+    // webOS takes a window for a full-screen app if it has nothing to show at first.
+    g.begin();
+    g.present();
     loop {
         let mut event = [0u64; 16];
         while unsafe { sdl::SDL_PollEvent(event.as_mut_ptr().cast()) } != 0 {}
-        loop {
-            match news.try_recv() {
-                Ok(line) => pill.take(line, &g),
-                Err(TryRecvError::Empty) => break,
-                Err(TryRecvError::Disconnected) => {
-                    pill.wanted = 0.0; // the daemon is gone, and nobody would take this away
-                    break;
-                }
-            }
+        // Asleep until the daemon has something to say, except while something moves.
+        let mut line = if seen {
+            news.try_recv()
+        } else {
+            news.recv_timeout(Duration::from_millis(500))
+                .map_err(|e| match e {
+                    RecvTimeoutError::Timeout => TryRecvError::Empty,
+                    RecvTimeoutError::Disconnected => TryRecvError::Disconnected,
+                })
+        };
+        while let Ok(l) = line {
+            pill.take(l, &g);
+            line = news.try_recv();
+        }
+        if line == Err(TryRecvError::Disconnected) {
+            return; // at once, and never with a microphone on the screen that nobody takes away
         }
         if Instant::now() > pill.until {
             pill.wanted = 0.0;
         }
+        if !seen {
+            last = Instant::now();
+            if pill.wanted == 0.0 {
+                continue;
+            }
+            seen = true;
+            place(true);
+        }
         let dt = last.elapsed().as_secs_f32().min(0.05);
         last = Instant::now();
         pill.step(dt);
-        // Not before the daemon had time for its first line.
-        if pill.wanted == 0.0 && pill.shown.x < 0.01 && Instant::now() > pill.until {
-            return;
+        if pill.wanted == 0.0 && pill.shown.x < 0.01 {
+            pill.shown = Spring::at(0.0);
+            seen = false;
         }
         g.begin();
-        pill.draw(&g);
+        if seen {
+            pill.draw(&g);
+        }
         g.present();
+        if !seen {
+            place(false);
+        }
     }
 }
 
