@@ -61,7 +61,8 @@ cover() {
         if [ -d "$path" ]; then mounted "$path" || mount --bind "$EMPTY" "$path"
         elif [ -f "$path" ]; then mounted "$path" || mount --bind "$STUB" "$path"; fi
     else
-        mounted "$path" && umount "$path"
+        # Twice, if two runs have met.
+        while mounted "$path"; do umount "$path" || break; done
     fi
 }
 
