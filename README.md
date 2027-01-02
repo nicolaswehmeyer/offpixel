@@ -61,8 +61,10 @@ the screen.
 model runs on the TV itself, in English, German, French or Spanish, without LG, an account or a server. It needs a Magic Remote with a
 microphone and takes about 80 MB of memory. It replaces LG's voice recognition; one switch brings that back. [How it works](docs/voice.md).
 
-**LG's services.** ThinQ, AI analysis, Alexa, LG's voice assistant and a few others can be switched off if you do not use them. Until you do, everything
-stays as it is.
+<p align="center"><img src="docs/images/voice.jpg" alt="A pill at the lower edge of the screen says: Searching YouTube for live jazz in Paris" width="720"></p>
+
+**LG's services.** ThinQ, AI analysis, Alexa and a few others can be switched off if you do not use them. Until you do, they stay as they
+are.
 
 **Updates.** The TV can update itself from this page when you ask it to. If a new version does not start, the old one comes back.
 
@@ -166,8 +168,8 @@ There is no telemetry and no account. These are all the connections Offpixel mak
 - **[Open-Meteo](https://open-meteo.com)**, every half hour while the home screen is in front, if you turned on the weather.
 - **[GeoJS](https://www.geojs.io)**, to find out which city you are in, if you turned on the weather and did not choose a place.
 - **Your own router**, once a minute while the home screen is in front, to notice when the internet is gone.
-- **Hugging Face**, to download the speech model once, and again if you change its language. What you say never leaves the TV.
-- **Your cameras and your server with photos and videos**, if you entered any.
+- **Hugging Face**, to download the speech model, when voice control is switched on or its language changes. What you say never leaves the TV.
+- **Your cameras, your server with photos and videos, and the computer whose screen you show**, if you entered any.
 
 The service behind the settings menu can only be reached from the TV itself and turns web pages away.
 

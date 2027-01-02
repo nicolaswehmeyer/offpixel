@@ -29,7 +29,7 @@ CONF=/var/lib/webosbrew/lean.conf
 EMPTY=/var/lib/webosbrew/empty
 STUB=/var/lib/webosbrew/bin/stub.sh
 [ -f "$CONF" ] || echo '{"cloud":false,"ai":false,"sharing":false,"camera":false,"btaudio":false,"airplay":false,"homekit":false,"voice":false}' > "$CONF"
-mkdir -p "$EMPTY"
+mkdir -p "$EMPTY" "${STUB%/*}"
 [ -x "$STUB" ] || { printf '#!/bin/sh\nexit 0\n' > "$STUB"; chmod +x "$STUB"; }
 
 on() { grep -q "\"$1\": *true" "$CONF"; }

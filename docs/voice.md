@@ -32,7 +32,7 @@ an English title in a German sentence can go wrong.
   listens, as on any TV or computer.
 - Neither sound nor text is stored or logged.
 - The recogniser runs as `nobody`, and so does a program of your own (see below).
-- The only connection is the download of the speech model, once and again when you change the language.
+- The only connection is the download of the speech model, when voice control is switched on or its language changes.
 
 ## The parts
 

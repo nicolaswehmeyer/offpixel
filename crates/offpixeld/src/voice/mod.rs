@@ -122,6 +122,8 @@ fn read_config(text: &str) -> Config {
 // ---- in the daemon ---------------------------------------------------------------------------------------
 
 static BUSY: AtomicBool = AtomicBool::new(false);
+/// Switched off while the model was still on its way.
+static STOP: AtomicBool = AtomicBool::new(false);
 /// Goes up with every change, so that the process starts anew.
 static CHANGES: AtomicU32 = AtomicU32::new(0);
 
@@ -153,6 +155,10 @@ pub fn handle(request: &str, link: &Link) {
         _ => return,
     }
     if BUSY.swap(true, Ordering::SeqCst) {
+        // A download is going on. Whoever says no meanwhile means it.
+        if request == "off" && config.save().is_ok() {
+            STOP.store(true, Ordering::SeqCst);
+        }
         return;
     }
     let link = link.clone();
@@ -167,6 +173,7 @@ pub fn handle(request: &str, link: &Link) {
 
 fn apply(config: &mut Config, link: &Link) -> Result<(), &'static str> {
     let was = Config::load().on;
+    STOP.store(false, Ordering::SeqCst);
     if config.on {
         // First everything that can go wrong. Until it is there, LG's voice stays as it is.
         let last = AtomicU32::new(101);
@@ -175,6 +182,10 @@ fn apply(config: &mut Config, link: &Link) -> Result<(), &'static str> {
                 link.send(&format!("voice progress {percent}"));
             }
         })?;
+    }
+    if STOP.swap(false, Ordering::SeqCst) {
+        model::remove();
+        return Ok(());
     }
     if config.on && !was {
         let all = lean_config();
@@ -286,11 +297,18 @@ pub fn begin(link: Link) {
         if !BUSY.swap(true, Ordering::SeqCst) {
             let mut config = Config::load();
             config.on = true;
-            let done = undecided() && apply(&mut config, &link).is_ok();
+            let result = if undecided() {
+                apply(&mut config, &link)
+            } else {
+                Ok(())
+            };
             BUSY.store(false, Ordering::SeqCst);
+            if let Err(why) = result {
+                link.send(&format!("voice error {why}"));
+            }
             link.send(&state().unwrap_or_default());
-            if done {
-                return;
+            if result != Err("download") {
+                return; // done, or it would fail the same way again
             }
         }
         std::thread::sleep(Duration::from_secs(1800)); // no internet, perhaps
@@ -305,7 +323,26 @@ pub fn watch() {
     loop {
         let seen = CHANGES.load(Ordering::SeqCst);
         let changed = || CHANGES.load(Ordering::SeqCst) != seen;
-        if Config::load().on {
+        let config = Config::load();
+        if config.on && model::files(&config.language()).is_none() {
+            // The TV speaks another language than when the model was fetched.
+            let fetched = if BUSY.swap(true, Ordering::SeqCst) {
+                Err("busy")
+            } else {
+                let fetched = model::fetch(&config.language(), &|_| ());
+                BUSY.store(false, Ordering::SeqCst);
+                fetched
+            };
+            let pause = match fetched {
+                Ok(()) => 0,
+                Err("busy") => 2,
+                Err(_) => 1800,
+            };
+            let until = Instant::now() + Duration::from_secs(pause);
+            while !changed() && Instant::now() < until {
+                std::thread::sleep(Duration::from_secs(1));
+            }
+        } else if config.on {
             if let Ok(mut child) = Command::new(&me).arg(ARGUMENT).stdin(Stdio::null()).spawn() {
                 while !changed() && matches!(child.try_wait(), Ok(None)) {
                     std::thread::sleep(Duration::from_millis(500));
@@ -368,7 +405,7 @@ pub fn run() {
             keys = new;
         }
         let presses = presses.unwrap_or_default();
-        if presses.iter().any(|p| p.down) {
+        if presses.iter().any(|p| p.down) && is_ours() {
             voice.warm();
         }
         if presses.iter().any(|p| p.down && p.code == MICROPHONE) && is_ours() {
