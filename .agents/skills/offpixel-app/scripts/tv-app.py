@@ -114,7 +114,7 @@ def check(folder):
         if not kind or os.path.getsize(path) > 2 << 20:
             wrong.append("extraLargeIcon: a PNG of at most 2 MB")
         elif w < 280 and h < 140:
-            look.append("extraLargeIcon: %dx%d is smaller than the 280x140 a logo can fill" % (w, h))
+            look.append("extraLargeIcon: %dx%d is small; the logo itself should be 280 wide or 140 high" % (w, h))
     if not info.get("iconColor"):
         look.append("iconColor is missing: it is the colour of the tile")
     if info.get("type") == "web":
@@ -125,6 +125,10 @@ def check(folder):
                 continue
             with open(path, encoding="utf-8", errors="replace") as f:
                 text = f.read()
+            for block in re.findall(r"\{([^{}]*)\}", text if name.endswith(("css", "html", "htm")) else ""):
+                if re.search(r"display\s*:\s*(inline-)?flex", block) and re.search(r"(^|[;\s])(row-|column-)?gap\s*:", block):
+                    look.append("%s: `gap` in a flex box (Chromium 84); use margins or a grid" % name)
+                    break
             for ending, pattern, what in TOO_NEW:
                 if re.search(ending, name) and re.search(pattern, text, re.M):
                     look.append("%s: %s" % (name, what))
@@ -208,7 +212,7 @@ def new(folder, app, title):
         os.makedirs(os.path.dirname(to), exist_ok=True)
         with open(to, "wb") as f:
             f.write(data)
-    print("%s is ready. Next: tv-app.py install %s" % (folder, shlex.quote(folder)))
+    print("%s is ready. Next: change it, then tv-app.py check, then install" % folder)
 
 
 # ---- the TV ------------------------------------------------------------------------------------------------
@@ -311,8 +315,9 @@ def main():
     if a.what == "new":
         return new(rest[0], a.id or "", a.title or "My App")
     if a.what == "check":
+        _, _, look = check(rest[0])
         report(rest[0])
-        return print("ready for the TV")
+        return print("nothing is wrong, but see above" if look else "ready for the TV")
     if a.what == "pack":
         report(rest[0])
         info, package = pack(rest[0])

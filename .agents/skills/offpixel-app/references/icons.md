@@ -10,7 +10,9 @@
 | `splashBackground` | 1920 x 1080 PNG | shown by webOS while the app loads. Offpixel asks webOS to leave it out and keeps the tile on the screen instead |
 | `iconColor` | `#rrggbb` | colour behind the icon |
 
-Paths are relative to `appinfo.json` and have to stay inside the app's folder.
+Paths are relative to `appinfo.json` and have to stay inside the app's folder. `icon` and `largeIcon` may have a ground of their own.
+
+The tile does not show the `title`. From the second row on it stands below the tile with the focus. So the logo has to say which app it is.
 
 ## What Offpixel makes of them
 
@@ -28,7 +30,8 @@ For each app Offpixel takes the first of `extraLargeIcon`, `largeIcon` and `icon
 | The tile that opens into the app | 500 x 280 |
 | Largest a logo gets there | 280 x 140 |
 
-So the best picture is **the logo alone on a transparent ground, with at least 280 x 140 pixels of logo**. A wide logo fills more of the tile
+So the best picture is **the logo alone on a transparent ground, itself at least 280 pixels wide or 140 high**. Empty margin does not count. The
+192 x 192 of most store apps is less than that and looks a little soft while the app opens. A wide logo fills more of the tile
 than a square one. An icon with its own square background looks like a stamp on the tile; if you only have that, set `iconColor` to the same
 colour.
 

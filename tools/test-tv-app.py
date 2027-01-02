@@ -80,7 +80,8 @@ class Case(unittest.TestCase):
     def test_code_for_newer_browsers_is_noticed(self):
         self.new()
         for name, text, found in (("a.js", "x = a?.b", 1), ("a.js", "x = a ?? b", 1), ("a.js", "x = a ? .5 : 1", 0), ("a.css", "p{inset:0}", 1),
-                                  ("a.css", "p{box-shadow: inset 0 0 1px}", 0)):
+                                  ("a.css", "p{box-shadow: inset 0 0 1px}", 0),
+                                  ("a.css", "p{display:flex;\n gap: 4px}", 1), ("a.css", "p{display:grid; gap: 4px}", 0)):
             with self.subTest(text):
                 path = os.path.join(self.app, name)
                 with open(path, "w") as f:

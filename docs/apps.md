@@ -56,7 +56,7 @@ That is a working app with a focus, the keys of the remote and a tile. The files
 |---|---|
 | `icon` | 80 x 80 PNG, required |
 | `largeIcon` | 130 x 130 PNG |
-| `extraLargeIcon` | the logo alone, transparent ground, at least 280 x 140 of logo. This is what you see on the home screen |
+| `extraLargeIcon` | the logo alone on a transparent ground, itself 280 wide or 140 high. This is what you see on the home screen |
 | `iconColor` | colour of the tile, such as `#1f3a5f` |
 
 Or draw the whole tile: 500 x 280 PNG. [More about pictures](../.agents/skills/offpixel-app/references/icons.md),

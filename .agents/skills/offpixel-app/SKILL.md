@@ -21,6 +21,8 @@ Find out, and ask only for what you cannot find:
    answers, both are right.
 3. **What the app is for**, and whether it needs something that must not be on the TV, such as an AI key. See "Secrets".
 
+`new`, `check` and `pack` (the package alone) work without a TV, so you can begin while it is off.
+
 The TV stands in a living room. Tell the user before the first start that something will appear on the screen.
 
 ## Choose the way
@@ -35,19 +37,28 @@ The TV stands in a living room. Tell the user before the first start that someth
 
 ## Web app, step by step
 
+Keep the app in the user's own folder, not inside this skill. `tv-app.py` below stands for the full path of the script.
+
 ```sh
-scripts/tv-app.py new my-app --id com.example.myapp --title "My App"   # a working app
+tv-app.py new my-app --id com.example.myapp --title "My App"   # a working app
 # change it, then
-scripts/tv-app.py check my-app
-scripts/tv-app.py install my-app        # also updates: raise "version" first
-scripts/tv-app.py shot tv.jpg           # look at this picture
+tv-app.py check my-app                 # "wrong" has to go; decide about every "look at"
+tv-app.py install my-app               # also updates: raise "version" first
+tv-app.py shot tv.jpg                  # look at this picture
+```
+
+While the TV is off, a browser on the computer shows the layout, though not what the old engine makes of it:
+
+```sh
+chrome --headless=new --window-size=1920,1080 --force-device-scale-factor=1 --hide-scrollbars \
+    --allow-file-access-from-files --screenshot=app.png file://$PWD/my-app/index.html
 ```
 
 Repeat change, install, shot until the picture is right. Errors in JavaScript appear in red on the screen because the template puts them
 there; keep that while you work.
 
-Done means: `check` is clean, the picture shows the finished app, every function can be reached with arrows and OK alone, Back leaves the
-app, and the tile on the home screen looks right (`tv-app.py stop <id>`, then `shot`).
+Done means: `check` is clean, the picture shows the finished app, every function can be reached with arrows and OK alone, Back goes one
+level up and leaves the app from its first screen, and the tile on the home screen looks right (`tv-app.py stop <id>`, then `shot`).
 
 ## Rules that are easy to get wrong
 
@@ -59,8 +70,11 @@ app, and the tile on the home screen looks right (`tv-app.py stop <id>`, then `s
   `"disableBackHistoryAPI": true`.
 - **Files are local.** The app runs from `file://`. Paths are relative. A server in the home network has to allow it with
   `Access-Control-Allow-Origin: *`, and ES modules from local files may be refused: bundle into one classic script.
-- **OLED.** Dark ground, nothing bright that stays in one place for hours.
+- **OLED.** Dark ground, nothing bright that stays in one place for hours. webOS has a screen saver of its own that comes over an app nobody
+  touches, after 30 minutes according to LG.
 - **Memory.** Around 700 to 1000 MB are free. Stop timers, sound and network when `document.hidden` is true.
+- **Nothing happens in the background.** webOS suspends a hidden app. Remember when something is due (`localStorage`) and catch up when the app is
+  visible again. Whatever has to alert while another app is in front belongs on a computer or in the home automation.
 
 ## Pictures
 
@@ -70,7 +84,7 @@ Sizes and what Offpixel makes of them are in `references/icons.md`. In short:
 |---|---|---|
 | `icon` | 80 x 80 PNG | required by webOS |
 | `largeIcon` | 130 x 130 PNG | LG's lists |
-| `extraLargeIcon` | logo alone on a transparent ground, at least 280 x 140 of logo, 400 x 400 is fine | the tile on Offpixel's home screen |
+| `extraLargeIcon` | the logo alone on a transparent ground. The logo itself, without margin, 280 wide or 140 high | the tile on Offpixel's home screen |
 | `iconColor` | `#rrggbb` | colour of the tile |
 
 Only use pictures the user may use.
@@ -90,8 +104,7 @@ anything, and let it accept requests from the home network only.
 
 ## Never
 
-- Never write to the TV's system partitions, and never stop or replace a service of LG's for an app. Without `legacy-broadcast` and `utp` the HDMI
-  inputs stay black until the next restart.
+- Never write to the TV's system partitions, and never stop or replace a service of LG's for an app. Some look useless and carry the HDMI inputs.
 - Never use `sed -i`, `>` or `mv` on anything in `/dev`. On this system `sed -i` on `/dev/null` replaces the device with a file, and then no app
   starts any more until the TV restarts.
 - Never restart the TV or remove apps you did not install without asking.
