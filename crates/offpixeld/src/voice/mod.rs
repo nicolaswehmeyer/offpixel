@@ -494,7 +494,10 @@ impl Voice {
             Field::None => {}
         }
         match commands::understand(text, &self.language, &self.apps) {
-            Some(command) => ("done", act::run(command, &front(), &self.apps)),
+            Some(command) => (
+                "done",
+                act::run(command, &front(), &self.apps, &self.language),
+            ),
             None => self.hand_on(text),
         }
     }
@@ -766,6 +769,7 @@ mod recordings {
         .map(|title| commands::App {
             id: title.to_lowercase(),
             title: title.into(),
+            asks: String::new(),
         })
         .into();
         let model = match &*language {

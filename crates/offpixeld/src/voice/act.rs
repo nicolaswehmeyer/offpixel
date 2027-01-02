@@ -10,20 +10,50 @@ use std::time::Duration;
 pub type Said = (&'static str, Vec<String>);
 
 const YOUTUBE: &str = "youtube.leanback.v4";
-const NETFLIX: &str = "netflix";
+/// Says it takes searches, and then shows its start page (tried with 6.3.46 on webOS 6.5).
+const DEAF: [&str; 1] = ["amazon"];
 
-/// Apps that can be told what to look for when they are started.
-fn search_in(app: &str, text: &str) -> Option<String> {
-    let text = encode(text);
-    match app {
-        YOUTUBE => Some(format!("https://www.youtube.com/tv#/search?q={text}")),
-        NETFLIX => Some(format!("search={text}&source_type=4")),
-        _ => None,
+/// What to start an app with so that it searches for `text`. Apps say in their manifest how they want to be told what
+/// somebody has asked LG's voice for (`inAppVoiceIntent`), and we fill in the same form.
+fn search_in(app: &App, text: &str, language: &str) -> Option<Value> {
+    if app.id == YOUTUBE {
+        let url = format!("https://www.youtube.com/tv#/search?q={}", encode(text));
+        return Some(Value::Obj(
+            [("contentTarget".into(), Value::Str(url))].into(),
+        ));
+    }
+    if DEAF.contains(&&*app.id) {
+        return None;
+    }
+    let mut form = offpixel_json::parse(&app.asks).ok()?;
+    matches!(form, Value::Obj(_)).then(|| fill(&mut form, text, language))?;
+    Some(form)
+}
+
+fn fill(form: &mut Value, text: &str, language: &str) {
+    match form {
+        Value::Obj(all) => all.values_mut().for_each(|v| fill(v, text, language)),
+        Value::Str(s) => {
+            *s = match s.as_str() {
+                "$INTENT" => "SearchContent",
+                "$INTENT_PARAM" => text,
+                "$LANG_CODE" => match language {
+                    "de" => "de-DE",
+                    "fr" => "fr-FR",
+                    "es" => "es-ES",
+                    _ => "en-US",
+                },
+                "$VOICE_ENGINE" => "thinQtv",
+                other => other,
+            }
+            .into();
+        }
+        _ => {}
     }
 }
 
 pub fn apps() -> Vec<App> {
-    let wanted = r#"{"properties":["id","title","visible","systemApp"]}"#;
+    let wanted = r#"{"properties":["id","title","visible","systemApp","inAppVoiceIntent"]}"#;
     let reply = luna::call("luna://com.webos.applicationManager/listApps", wanted);
     let Some(Value::Arr(all)) = reply.as_ref().and_then(|r| r.get("apps")) else {
         return Vec::new();
@@ -42,10 +72,11 @@ fn app(a: &Value) -> Option<App> {
     wanted.then(|| App {
         id: id.into(),
         title: title.into(),
+        asks: text("inAppVoiceIntent").unwrap_or_default().into(),
     })
 }
 
-pub fn run(command: Command, front: &str, apps: &[App]) -> Said {
+pub fn run(command: Command, front: &str, apps: &[App], language: &str) -> Said {
     match command {
         Command::Open(a) => {
             launch(&a.id, None);
@@ -54,12 +85,12 @@ pub fn run(command: Command, front: &str, apps: &[App]) -> Said {
         Command::Search(a, text) => {
             // Without a name: the app in front if it can search, else YouTube.
             let named = |id: &str| apps.iter().find(|a| a.id == id).cloned();
-            let there = search_in(front, "").and_then(|_| named(front));
+            let there = named(front).filter(|a| search_in(a, "", language).is_some());
             let Some(a) = a.or(there).or_else(|| named(YOUTUBE)) else {
                 return ("No app to search in", vec![]);
             };
-            let target = search_in(&a.id, &text);
-            launch(&a.id, target.as_deref());
+            let target = search_in(&a, &text, language);
+            launch(&a.id, target.as_ref());
             if target.is_some() {
                 ("Searching {} for {}", vec![a.title, text])
             } else {
@@ -138,10 +169,8 @@ pub fn run(command: Command, front: &str, apps: &[App]) -> Said {
     }
 }
 
-fn launch(id: &str, target: Option<&str>) {
-    let params = target.map_or(String::new(), |t| {
-        format!(",\"params\":{{\"contentTarget\":{}}}", quote(t))
-    });
+fn launch(id: &str, params: Option<&Value>) {
+    let params = params.map_or(String::new(), |p| format!(",\"params\":{}", write(p)));
     luna::call(
         "luna://com.webos.applicationManager/launch",
         &format!(
@@ -149,6 +178,20 @@ fn launch(id: &str, target: Option<&str>) {
             quote(id)
         ),
     );
+}
+
+fn write(v: &Value) -> String {
+    match v {
+        Value::Null => "null".into(),
+        Value::Bool(b) => b.to_string(),
+        Value::Num(n) => n.to_string(),
+        Value::Str(s) => quote(s),
+        Value::Arr(all) => format!("[{}]", all.iter().map(write).collect::<Vec<_>>().join(",")),
+        Value::Obj(all) => {
+            let pair = |(k, v): (&String, &Value)| format!("{}:{}", quote(k), write(v));
+            format!("{{{}}}", all.iter().map(pair).collect::<Vec<_>>().join(","))
+        }
+    }
 }
 
 fn step(what: &str, times: u32) {
@@ -219,13 +262,31 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_title_cannot_leave_its_place() {
-        let target = search_in(NETFLIX, "Tom & Jerry \"=ä").unwrap();
+    fn apps_are_asked_in_their_own_words() {
+        let app = |id: &str, asks: &str| App {
+            id: id.into(),
+            title: id.into(),
+            asks: asks.into(),
+        };
+        // From the manifests of Netflix and Apple TV.
+        let netflix =
+            r#"{"intent":"$INTENT","intentParam":"$INTENT_PARAM","languageCode":"$LANG_CODE"}"#;
+        let apple = r#"{"contentTarget":{"intent":"$INTENT","intentParam":"$INTENT_PARAM"},"voiceConfig":{"supportedIntent":["PlayContent"]}}"#;
+        let ask = |a: App, text: &str| search_in(&a, text, "de").map(|v| write(&v));
         assert_eq!(
-            target,
-            "search=Tom%20%26%20Jerry%20%22%3D%C3%A4&source_type=4"
+            ask(app("netflix", netflix), "Tom & \"Jerry\"").unwrap(),
+            r#"{"intent":"SearchContent","intentParam":"Tom & \"Jerry\"","languageCode":"de-DE"}"#
         );
-        assert!(search_in("amazon", "x").is_none());
+        assert_eq!(
+            ask(app("apple", apple), "$INTENT").unwrap(),
+            r#"{"contentTarget":{"intent":"SearchContent","intentParam":"$INTENT"},"voiceConfig":{"supportedIntent":["PlayContent"]}}"#
+        );
+        assert_eq!(
+            ask(app(YOUTUBE, ""), "a&b=ä").unwrap(),
+            r#"{"contentTarget":"https://www.youtube.com/tv#/search?q=a%26b%3D%C3%A4"}"#
+        );
+        assert_eq!(ask(app("dazn", ""), "x"), None);
+        assert_eq!(ask(app("amazon", netflix), "x"), None);
     }
 
     #[test]

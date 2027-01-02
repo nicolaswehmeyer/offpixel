@@ -11,7 +11,7 @@ do the same.
 | Say for example | What happens |
 |---|---|
 | Open YouTube. Close Netflix | Starts or closes an app. The name does not have to be exact |
-| Play Stranger Things on Netflix. Search for jazz on YouTube | Opens the app with the search. Works in YouTube and Netflix; other apps open, and you search there yourself |
+| Play Stranger Things on Netflix. Search for jazz on YouTube | Opens the app with the search. Tried with YouTube and Netflix. Apple TV asks for the profile first; Prime Video and many others just open, and you search there yourself |
 | Louder. It's too loud. Volume twenty. Mute | Volume |
 | Pause. Resume. Fast forward. Rewind. Next episode. Go back | The same keys the remote has. What an app makes of them is up to the app |
 | Switch to HDMI 2. Go home | Inputs and the home screen |
@@ -95,6 +95,8 @@ The models are in [TinyASR's repository](https://huggingface.co/TelegramMessenge
 - The remote sends its sound as HID reports of 124 bytes that begin with `fe`, with two mSBC frames in each. `/dev/hidraw*` only exists while the
   remote is awake. A feature report `f9 03` opens the microphone and `f9 04` closes it. We never send the one that keeps it open.
 - TinyASR has been under Apache-2.0 since 29 December 2026, the models too. Older versions are GPL and cannot be used here.
+- Apps declare in `appinfo.json`, as `inAppVoiceIntent`, how they want to be started with something LG's voice has heard. Filled in with the
+  intent `SearchContent`, Netflix opens with the results. Prime Video declares it too and ignores it.
 - Telling the recogniser the names of the installed apps makes the difference between "Yotio" and "YouTube". Telling it too firmly makes it hear
   YouTube everywhere.
 - `luna-send` prints nothing over SSH unless its input is closed: `luna-send ... </dev/null`.

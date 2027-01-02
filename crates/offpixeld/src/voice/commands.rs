@@ -37,6 +37,8 @@ pub enum Key {
 pub struct App {
     pub id: String,
     pub title: String,
+    /// How it wants to be asked to search, as its manifest has it.
+    pub asks: String,
 }
 
 /// Small letters without accents and signs. An apostrophe stays, because it belongs to the word.
@@ -496,6 +498,7 @@ mod tests {
         .map(|(id, title)| App {
             id: id.into(),
             title: title.into(),
+            asks: String::new(),
         })
         .into()
     }

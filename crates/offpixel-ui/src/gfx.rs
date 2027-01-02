@@ -213,6 +213,35 @@ impl Image {
         })
     }
 
+    /// With what can be seen in the middle. The TV's text library leaves icons a pixel or two beside it.
+    fn centred(self) -> Image {
+        let (w, h) = (self.w as usize, self.h as usize);
+        let seen = |x: usize, y: usize| self.px[(y * w + x) * 4 + 3] > 40;
+        let columns: Vec<usize> = (0..w).filter(|x| (0..h).any(|y| seen(*x, y))).collect();
+        let rows: Vec<usize> = (0..h).filter(|y| (0..w).any(|x| seen(x, *y))).collect();
+        let (Some(left), Some(top)) = (columns.first(), rows.first()) else {
+            return self;
+        };
+        let (right, bottom) = (columns[columns.len() - 1] + 1, rows[rows.len() - 1] + 1);
+        // One empty pixel around it, for the soft edge.
+        let (nw, nh) = (right - left + 2, bottom - top + 2);
+        let mut px = vec![0; nw * nh * 4];
+        for y in 0..nh {
+            for x in 0..nw {
+                let (from_x, from_y) = (left + x, top + y);
+                if (1..=w).contains(&from_x) && (1..=h).contains(&from_y) {
+                    let from = ((from_y - 1) * w + from_x - 1) * 4;
+                    px[(y * nw + x) * 4..][..4].copy_from_slice(&self.px[from..from + 4]);
+                }
+            }
+        }
+        Image {
+            w: nw as i32,
+            h: nh as i32,
+            px,
+        }
+    }
+
     /// Area-average down to `w` x `h`: what keeps logos crisp instead of shimmering.
     pub fn shrink(self, w: i32, h: i32) -> Image {
         if w >= self.w || h >= self.h {
@@ -1077,7 +1106,11 @@ impl Gfx {
                 }
                 let s = sdl::SDL_ConvertSurfaceFormat(raw, sdl::RGBA32, 0);
                 sdl::SDL_FreeSurface(raw);
-                self.upload(&Image::take(s)?)
+                let image = Image::take(s)?;
+                self.upload(&match style {
+                    Style::Icon(_) => image.centred(),
+                    _ => image,
+                })
             };
             self.texts.borrow_mut().insert(key.clone(), (tex, 0));
         }
@@ -1315,6 +1348,16 @@ mod tests {
         let mut px = ground.repeat(16);
         px[(4 + 2) * 4..(4 + 3) * 4].copy_from_slice(&[255; 4]);
         Image { w: 4, h: 4, px }
+    }
+
+    #[test]
+    fn icons_stand_in_the_middle() {
+        let mut image = icon([0; 4]); // one pixel at (2, 1)
+        image.px[(4 + 3) * 4..(4 + 4) * 4].copy_from_slice(&[255; 4]);
+        let c = image.centred();
+        assert_eq!((c.w, c.h), (4, 3));
+        let seen: Vec<usize> = (0..12).filter(|i| c.px[i * 4 + 3] > 0).collect();
+        assert_eq!(seen, [5, 6]);
     }
 
     #[test]
