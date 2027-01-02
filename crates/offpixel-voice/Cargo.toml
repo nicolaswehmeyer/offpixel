@@ -1,0 +1,10 @@
+[package]
+name = "offpixel-voice"
+description = "Turns speech into text on the TV, as a process of its own"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+# Apache-2.0 since ded454fb; earlier commits are GPL and must not be used.
+tinyasr = { git = "https://github.com/dkaraush/tinyasr", rev = "1aeee83863b9fd795a8b994965d379735dfdab67" }

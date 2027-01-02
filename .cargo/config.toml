@@ -7,6 +7,11 @@ rustflags = ["-C", "target-feature=+crt-static"]
 linker = "rust-lld"
 rustflags = ["-C", "target-feature=+crt-static"]
 
+# Speech on 32-bit TVs. Hard float, because the vector unit does the work; static, so the TV's own ABI does not matter.
+[target.armv7-unknown-linux-musleabihf]
+linker = "rust-lld"
+rustflags = ["-C", "target-feature=+crt-static,+neon"]
+
 # The home screen: the TV's 32-bit app ABI, linked against stand-ins for its SDL2 (build/cross-gl.sh).
 [target.armv7-unknown-linux-gnueabi]
 linker = "arm-linux-gnueabi-gcc"

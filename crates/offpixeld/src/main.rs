@@ -5,6 +5,7 @@
 //!   - launches apps and turns the panel off on request,
 //!   - plays video on the hardware plane (see `player`),
 //!   - repairs AirPlay when LG's service has lost its page (see `airplay`),
+//!   - listens while the microphone key is held, if the user wants that (see `voice`),
 //!   - runs the control service behind the settings menu (`offpixel-control`).
 //!
 //! Both sides talk over a Unix socket, one line per message. Every argument is checked against a strict
@@ -13,12 +14,13 @@
 //! UI to daemon: `launch <app>`, `screenoff`, `video load|live <url> <window>`,
 //!               `video play|pause|stop`, `video rate <r>`, `video direct <url> <window>`,
 //!               `video tell key|point|click ...`, `update check|install`,
-//!               `weather <c|f> <language> [<place>]`, `places <language> <text>`, `early on|off`
+//!               `weather <c|f> <language> [<place>]`, `places <language> <text>`, `early on|off`,
+//!               `voice on|off`, `voice language <l>`
 //! Daemon to UI: `version <v>`, `home`, `fg <app>`, `power <state>`, `video ready <ms>`, `video time <ms>`, `video end`,
 //!               `video error <why>`, `update none|installing`, `update available <version>`,
 //!               `update progress <percent>`, `update error <why>`, `update done|failed <version>`,
 //!               `weather <json>`, `weather error <why>`, `places <json>`, `places error <why>`, `net on|off`,
-//!               `early on|off`
+//!               `early on|off`, `voice on|off <language>`, `voice progress <percent>`, `voice error <why>`
 
 mod airplay;
 mod connection;
@@ -28,6 +30,7 @@ mod home;
 mod luna;
 mod player;
 mod update;
+mod voice;
 mod weather;
 
 use player::Player;
@@ -132,10 +135,15 @@ fn main() {
     }
     if std::env::args().nth(1).as_deref() == Some(CONTROL) {
         // Go down with the daemon, or its successor would find the port taken.
-        unsafe { prctl(PR_SET_PDEATHSIG, 9) };
+        unsafe { prctl(PR_SET_PDEATHSIG, 9, 0, 0, 0) };
         if let Err(e) = offpixel_control::run(CONTROL_PORT) {
             eprintln!("control service: {e}");
         }
+        return;
+    }
+    if std::env::args().nth(1).as_deref() == Some(voice::ARGUMENT) {
+        unsafe { prctl(PR_SET_PDEATHSIG, 9, 0, 0, 0) };
+        voice::run();
         return;
     }
     Player::sweep();
@@ -159,6 +167,7 @@ fn main() {
     std::thread::spawn(move || watch_home_key(l));
     std::thread::spawn(home::watch_removal);
     std::thread::spawn(home::watch_chooser);
+    std::thread::spawn(voice::watch);
     let l = link.clone();
     std::thread::spawn(move || {
         if early::look_after() {
@@ -193,7 +202,7 @@ const CONTROL: &str = "--control";
 const PR_SET_PDEATHSIG: i32 = 1;
 
 extern "C" {
-    fn prctl(option: i32, arg: u64) -> i32;
+    fn prctl(option: i32, a: usize, b: usize, c: usize, d: usize) -> i32;
 }
 
 /// The control service is a process of its own: should it ever crash, the home screen does not notice.
@@ -280,6 +289,9 @@ fn serve(ui: UnixStream, link: Link, player: Player) {
     if let Some(state) = early::state() {
         link.send(state);
     }
+    if let Some(state) = voice::state() {
+        link.send(&state);
+    }
     for line in BufReader::new(reader).lines().map_while(Result::ok) {
         if let Some(request) = line.strip_prefix("weather ") {
             weather::handle(request, &link);
@@ -287,6 +299,10 @@ fn serve(ui: UnixStream, link: Link, player: Player) {
         }
         if let Some(request) = line.strip_prefix("places ") {
             weather::search(request, &link);
+            continue;
+        }
+        if let Some(request) = line.strip_prefix("voice ") {
+            voice::handle(request, &link);
             continue;
         }
         let mut words = line.split(' ');

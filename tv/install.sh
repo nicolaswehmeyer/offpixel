@@ -14,6 +14,7 @@ APPS=/media/developer/apps/usr/palm/applications
 APP=$APPS/org.webosbrew.offpixel
 BREW=/var/lib/webosbrew
 BASE=$BREW/offpixel
+VOICE=$APP.voice
 CHOOSER=org.webosbrew.homechooser
 
 fail() { echo "error: $*" >&2; exit 1; }
@@ -27,7 +28,7 @@ case "$(uname -m)" in
     armv7*) arch=armv7 ;;
     *) fail "unknown processor $(uname -m)" ;;
 esac
-[ "$(df -k "$APPS" | awk 'END { print $(NF-2) }')" -gt 8192 ] || fail "less than 8 MB of free space"
+[ "$(df -k "$APPS" | awk 'END { print $(NF-2) }')" -gt 12288 ] || fail "less than 12 MB of free space"
 
 mkdir -p "$APP" "$BASE" "$BREW/init.d"
 
@@ -47,14 +48,31 @@ copy_app() {
     put app/offpixel-ui "$APP/offpixel-ui" 755
     # What --setup needs, so that the app can repair itself.
     rm -rf "$APP/system"; mkdir "$APP/system"
-    cp -R bin init.d install.sh uninstall.sh "$APP/system/"
+    cp -R bin init.d voice install.sh uninstall.sh "$APP/system/"
     chown -R root:root "$APP/assets" "$APP/system" "$APP/offpixel-ui" "$APP/appinfo.json" "$APP/icon.png"
+}
+
+# What is seen of voice control is the same program under another id. Hard links, so that it takes no space; the app manager
+# finds it at the next restart.
+copy_voice() {
+    rm -rf "$VOICE"; mkdir -p "$VOICE/assets/fonts"
+    ln "$APP/offpixel-ui" "$APP/icon.png" "$VOICE/"
+    ln "$APP/assets/fonts/icons.ttf" "$VOICE/assets/fonts/"
+    for set in open local; do
+        [ -d "$APP/assets/fonts/$set" ] || continue
+        mkdir "$VOICE/assets/fonts/$set"; ln "$APP/assets/fonts/$set"/* "$VOICE/assets/fonts/$set/"
+    done
+    cp voice/appinfo.json "$VOICE/"
+    chmod -R a+rX "$VOICE"
 }
 
 put "bin/offpixeld.$arch" "$BASE/offpixeld" 755
 put bin/offpixel-decoder "$BASE/offpixel-decoder" 755
+put "bin/offpixel-voice.$arch" "$BASE/offpixel-voice" 755
+[ ! -f "bin/offpixel-voice-fast.$arch" ] || put "bin/offpixel-voice-fast.$arch" "$BASE/offpixel-voice-fast" 755
 put uninstall.sh "$BASE/uninstall.sh" 755
 [ "$1" = --setup ] || copy_app
+copy_voice
 chmod -R a+rX "$APP"
 # The home screen runs without rights of its own and keeps a small cache here.
 chmod 777 "$APP"

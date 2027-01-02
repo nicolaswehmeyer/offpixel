@@ -141,6 +141,7 @@ pub enum Icon {
     Storm,
     Fog,
     Offline,
+    Microphone,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -599,7 +600,7 @@ enum Shape {
 type TextKey = (Style, String);
 
 pub struct Gfx {
-    win: Ptr,
+    pub win: Ptr,
     r: Ptr,
     pub window: String,
     base: String,
@@ -625,6 +626,11 @@ impl Gfx {
     /// Open the screen. The surface keeps an alpha channel: where nothing is drawn, the video plane
     /// below shows through.
     pub fn open(base: &str) -> Result<Gfx, String> {
+        Gfx::open_window(base, (W as i32, H as i32), true)
+    }
+
+    /// A window of this size, over the whole screen or for something small above other apps.
+    pub fn open_window(base: &str, size: (i32, i32), whole: bool) -> Result<Gfx, String> {
         unsafe {
             sdl::SDL_SetHint(c"SDL_RENDER_SCALE_QUALITY".as_ptr(), c"linear".as_ptr());
             // Back belongs to us; without this webOS closes the app on it.
@@ -640,9 +646,13 @@ impl Gfx {
                 c"Offpixel".as_ptr(),
                 0,
                 0,
-                W as i32,
-                H as i32,
-                sdl::WINDOW_FULLSCREEN_OPENGL,
+                size.0,
+                size.1,
+                if whole {
+                    sdl::WINDOW_FULLSCREEN_OPENGL
+                } else {
+                    sdl::WINDOW_OPENGL
+                },
             );
             let r = sdl::SDL_CreateRenderer(win, -1, sdl::RENDERER_ACCELERATED_VSYNC);
             if r.is_null() {
@@ -650,7 +660,12 @@ impl Gfx {
             }
             sdl::SDL_SetRenderDrawBlendMode(r, sdl::BLEND);
 
-            let id = sdl::SDL_webOSCreateExportedWindow(0);
+            // For videos under the window.
+            let id = if whole {
+                sdl::SDL_webOSCreateExportedWindow(0)
+            } else {
+                std::ptr::null()
+            };
             let window = if id.is_null() {
                 String::new()
             } else {
@@ -659,9 +674,9 @@ impl Gfx {
                 std::ffi::CStr::from_ptr(id).to_string_lossy().into_owned()
             };
             let layer = Tex {
-                ptr: sdl::SDL_CreateTexture(r, sdl::RGBA32, sdl::ACCESS_TARGET, W as i32, H as i32),
-                w: W,
-                h: H,
+                ptr: sdl::SDL_CreateTexture(r, sdl::RGBA32, sdl::ACCESS_TARGET, size.0, size.1),
+                w: size.0 as f32,
+                h: size.1 as f32,
             };
             let ramp = bake(r, 1, 256, |_, y| smooth(y / 256.0));
             // Stretched over the whole screen, a dark glow has only a few dozen steps, which show as rings on an

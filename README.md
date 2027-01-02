@@ -57,7 +57,11 @@ and warms the picture at sunset, or at the times you set.
 **Sharing.** Switch AirPlay and Miracast on or off and give the TV a name. Guests join your Wi-Fi by scanning a code on
 the screen.
 
-**LG's services.** ThinQ, AI analysis, Alexa and a few others can be switched off if you do not use them. Until you do, everything
+**Voice control that stays at home.** Hold the microphone button and say "play Stranger Things on Netflix" or "it's too loud". The speech
+model runs on the TV itself, in English, German, French or Spanish, without LG, an account or a server. It needs a Magic Remote with a
+microphone and takes 50 MB of memory while you use the remote. Off until you switch it on. [How it works](docs/voice.md).
+
+**LG's services.** ThinQ, AI analysis, Alexa, LG's voice assistant and a few others can be switched off if you do not use them. Until you do, everything
 stays as it is.
 
 **Updates.** The TV can update itself from this page when you ask it to. If a new version does not start, the old one comes back.
@@ -131,7 +135,7 @@ Delete the app to go back. Within a minute the rest is gone too, and the Home ke
 | Download | Fetches the tools listed below and compares their checksums | Offpixel |
 | Open | Gets root and installs the Homebrew Channel, which keeps it | SlopBro |
 | Secure | Stores a key on the TV that only your Mac has, and closes the open telnet access | Offpixel |
-| Copy | Copies Offpixel to the TV, about 1.4 MB | Offpixel |
+| Copy | Copies Offpixel to the TV, about 4 MB | Offpixel |
 | Start | Restarts the TV | Offpixel |
 
 If your TV is rooted already, the first half is skipped.
@@ -162,6 +166,7 @@ There is no telemetry and no account. These are all the connections Offpixel mak
 - **[Open-Meteo](https://open-meteo.com)**, every half hour while the home screen is in front, if you turned on the weather.
 - **[GeoJS](https://www.geojs.io)**, to find out which city you are in, if you turned on the weather and did not choose a place.
 - **Your own router**, once a minute while the home screen is in front, to notice when the internet is gone.
+- **Hugging Face**, to download the speech model when you switch voice control on or change its language. What you say never leaves the TV.
 - **Your cameras and your server with photos and videos**, if you entered any.
 
 The service behind the settings menu can only be reached from the TV itself and turns web pages away.
@@ -198,6 +203,7 @@ build/app.sh          # the Mac app
 |---|---|
 | `crates/offpixel-ui` | The home screen |
 | `crates/offpixeld` | The daemon that starts apps, plays video and answers the Home key |
+| `crates/offpixel-voice` | Speech to text for voice control |
 | `crates/offpixel-control` | The service behind the settings |
 | `crates/offpixel-install` | Finding, opening and installing, also as a command line program |
 | `crates/offpixel-ssap`, `crates/offpixel-json` | LG's network protocol and a small JSON parser |
@@ -217,6 +223,7 @@ Please read the [disclaimer](DISCLAIMER.md) before you change your TV. Whether y
 
 The code is under [Apache-2.0](LICENSE). You may pass on your own version, but please give it another name. The interface font is Hanken
 Grotesk and the icons are Material Symbols by Google; both are free to use, see [docs/building.md](docs/building.md#fonts-and-icons).
+Speech is recognised with TinyASR (Apache-2.0) and Silero VAD (MIT).
 Weather data comes from Open-Meteo under CC BY 4.0. The early start follows an idea of Luma's, see [LICENSES](LICENSES/luma-MIT.txt).
 
 LG Electronics has nothing to do with this project. LG, webOS and the names and logos of the apps belong to their owners. The logos in

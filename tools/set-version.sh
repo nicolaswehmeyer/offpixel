@@ -8,7 +8,7 @@ cd "$(dirname "$0")/.."
 places() {
     sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1 Cargo.toml/p' Cargo.toml
     sed -n '1,/^\[workspace\]/s/^version = "\(.*\)"/\1 app\/src-tauri\/Cargo.toml/p' app/src-tauri/Cargo.toml
-    for f in app/src-tauri/tauri.conf.json tv/app/appinfo.json; do
+    for f in app/src-tauri/tauri.conf.json tv/app/appinfo.json tv/voice/appinfo.json; do
         sed -n "s|^ *\"version\": \"\\(.*\\)\",|\\1 $f|p" "$f"
     done
 }
@@ -20,4 +20,4 @@ if [ -n "$1" ]; then
     done
 fi
 places
-[ "$(places | wc -l)" -eq 4 ] && [ "$(places | cut -d' ' -f1 | sort -u | wc -l)" -eq 1 ] || { echo "versions differ" >&2; exit 1; }
+[ "$(places | wc -l)" -eq 5 ] && [ "$(places | cut -d' ' -f1 | sort -u | wc -l)" -eq 1 ] || { echo "versions differ" >&2; exit 1; }

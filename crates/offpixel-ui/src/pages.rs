@@ -85,6 +85,47 @@ impl Places {
     }
 }
 
+/// Voice control, as the daemon reports it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Voice {
+    pub on: bool,
+    /// What is going on: the download, or why it failed.
+    pub note: Option<String>,
+}
+
+impl Voice {
+    /// From a line of the daemon, without the leading `voice`.
+    pub fn read(st: &mut State, line: &str) {
+        let mut voice = st.voice.take().unwrap_or_default();
+        match line.split_once(' ') {
+            Some((on @ ("on" | "off"), language)) => {
+                voice.on = on == "on";
+                // An error stays to be read.
+                voice.note = voice.note.filter(|n| !n.ends_with('%') && n != tr(WORKING));
+                st.values.insert("voice/language".into(), language.into());
+            }
+            Some(("progress", percent)) => voice.note = Some(format!("{percent} %")),
+            Some(("error", why)) => {
+                let why = match why {
+                    "signature" => "The download could not be verified and was discarded.",
+                    "storage" => "Not enough storage.",
+                    _ => "The download failed. Try again later.",
+                };
+                voice.note = Some(tr(why).into());
+            }
+            _ => {}
+        }
+        st.voice = Some(voice);
+    }
+
+    pub fn working(&mut self, on: bool) {
+        self.on = on;
+        self.note = on.then(|| tr(WORKING).into());
+    }
+}
+
+const WORKING: &str = "One moment";
+
 #[derive(Default)]
 pub struct State {
     /// Last reply per service path.
@@ -103,6 +144,8 @@ pub struct State {
     pub places: Places,
     /// The early start: on or off, `None` where the TV has none.
     pub early: Option<bool>,
+    /// Voice control, `None` where the TV cannot do it.
+    pub voice: Option<Voice>,
     /// The internet has been out of reach for a while.
     pub offline: bool,
     /// Text typed into a form, by field key.
@@ -267,6 +310,7 @@ pub enum Page {
     Layout,
     Widgets,
     Place,
+    Voice,
     Inputs,
     Input(String),
     Energy,
@@ -332,6 +376,7 @@ pub enum Do {
     System(&'static str),
     /// Offpixel before LG's home at power-on.
     Early(bool),
+    Voice(bool),
     Open(Page),
     Choose(String),
     Clip(String),
@@ -497,6 +542,7 @@ impl Page {
             Page::ShareWifi => "Share Wi-Fi",
             Page::Layout => "Layout",
             Page::Widgets => "Widgets",
+            Page::Voice => "Voice Control",
             Page::Place => "Location",
             Page::Inputs => "Inputs",
             Page::Input(id) => {
@@ -559,6 +605,7 @@ impl Page {
             Page::Processes => Icon::Perf,
             Page::Clips | Page::Server | Page::Tiles | Page::Layout => Icon::Launcher,
             Page::Widgets | Page::Place => Icon::Sun,
+            Page::Voice => Icon::Microphone,
             Page::ManageCameras | Page::Camera(_) => Icon::Cameras,
             Page::Services => Icon::Homebrew,
             Page::Update => Icon::System,
@@ -775,14 +822,24 @@ impl Page {
                 toggle("sound/autoVolume", "Automatic Volume Adjustment"),
                 toggle("sound/lgSoundSync", "LG Sound Sync"),
             ],
-            Page::General => vec![
+            Page::General => {
+                let mut rows = vec![
                 local("language", "auto", "Language", &[("auto", "Same as TV"), ("en", "English"), ("de", "Deutsch"), ("es", "Español"), ("fr", "Français")]).hint("Language of Offpixel. LG menus and apps keep their own."),
                 open("Sharing", Page::Sharing).hint("Name of the TV, AirPlay and screen sharing from Android and Windows."),
                 open("Inputs", Page::Inputs).hint("Name and icon of each HDMI input."),
                 open("Power", Page::Energy).hint("Quick Start+, standby light and LG logo."),
                 open("Remote", Page::Remote).hint("Pointer, settings button and audio guidance."),
                 toggle("option/livePlus", "Live Plus").section("Privacy").hint("Lets LG recognize what you watch, for advertising. Recommended: Off."),
-            ],
+            ];
+                if st.voice.is_some() {
+                    let on = |v: &Voice| tr(if v.on { "On" } else { "Off" }).to_owned();
+                    let shown = Show::More(st.voice.as_ref().map(on).unwrap_or_default());
+                    let voice = Row::new("Voice Control", shown, Do::Open(Page::Voice))
+                        .hint("Speak to the TV with the microphone button of the remote.");
+                    rows.insert(1, voice);
+                }
+                rows
+            }
             Page::Sharing => vec![
                 Row::new("TV Name", Show::Field(st.text("/system", &["name"]).unwrap_or_default()), Do::Rename)
                     .hint("What phones and computers show for this TV."),
@@ -975,6 +1032,19 @@ impl Page {
                 }
                 rows
             }
+            Page::Voice => {
+                let voice = st.voice.clone().unwrap_or_default();
+                let mut rows = vec![
+                    Row::new("Voice Control", Show::Switch(voice.on), Do::Voice(!voice.on))
+                        .hint("Hold the microphone button and speak. Everything you say is understood on the TV and stays there. Downloads a speech model of about 35 MB and turns off LG's voice assistant."),
+                    select("voice/language", "Language", &[("auto", "Same as TV"), ("en", "English"), ("de", "Deutsch"), ("es", "Español"), ("fr", "Français")])
+                        .hint("The language you speak. Changing it downloads another speech model."),
+                ];
+                if let Some(note) = voice.note {
+                    rows.insert(1, info("Status", Some(note)));
+                }
+                rows
+            }
             Page::Layout => vec![
                 local("tileSize", "medium", "Tile Size", &[("small", "Small"), ("medium", "Medium"), ("large", "Large")])
                     .hint("Seven, six or five apps in a row."),
@@ -1113,6 +1183,7 @@ impl Page {
                 service("lean.cloud", "LG Cloud and ThinQ").hint("Includes ThinQ, Home Dashboard, Alexa and LG's remote logging. Streaming apps are not affected."),
                 service("lean.ai", "AI Analysis").hint("Background analysis for AI Picture and AI Sound."),
                 service("lean.camera", "USB Cameras").hint("For video calls in LG apps."),
+                service("lean.voice", "LG Voice").hint("LG's assistant, voice search in apps and USB microphones. Needs to be off for Offpixel's own voice control."),
                 service("lean.btaudio", "Bluetooth Audio").hint("Bluetooth headphones and speakers. The remote is not affected."),
             ],
             Page::System => {
@@ -1288,6 +1359,7 @@ pub fn all() -> Vec<Page> {
         Layout,
         Widgets,
         Page::Place,
+        Page::Voice,
         Inputs,
         Energy,
         Remote,

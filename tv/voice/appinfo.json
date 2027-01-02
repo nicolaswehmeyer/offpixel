@@ -1,0 +1,15 @@
+{
+  "id": "org.webosbrew.offpixel.voice",
+  "version": "0.12.0",
+  "vendor": "Offpixel",
+  "type": "native",
+  "main": "offpixel-ui",
+  "title": "Offpixel Voice",
+  "icon": "icon.png",
+  "defaultWindowType": "floating",
+  "transparent": true,
+  "noSplashOnLaunch": true,
+  "spinnerOnLaunch": false,
+  "nativeLifeCycleInterfaceVersion": 2,
+  "visible": false
+}

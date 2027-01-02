@@ -5,7 +5,7 @@
 - Rust from [rustup](https://rustup.rs), with the targets for the TV and, for the app, for both kinds of Mac:
 
   ```sh
-  rustup target add aarch64-unknown-linux-musl armv7-unknown-linux-musleabi
+  rustup target add aarch64-unknown-linux-musl armv7-unknown-linux-musleabi armv7-unknown-linux-musleabihf
   rustup target add aarch64-apple-darwin x86_64-apple-darwin
   ```
 

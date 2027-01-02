@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - run: rustup target add aarch64-unknown-linux-musl armv7-unknown-linux-musleabi
+      - run: rustup target add aarch64-unknown-linux-musl armv7-unknown-linux-musleabi armv7-unknown-linux-musleabihf
       - run: build/package.sh
       - uses: actions/upload-artifact@v5
         with:

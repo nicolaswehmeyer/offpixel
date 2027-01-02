@@ -35,6 +35,10 @@ A tile shows the app's own logo on its own colour, so every app from LG's store 
 `assets/tiles/<app id>.png`, 500 x 280, in Offpixel's app folder. `<app id>-logo.png` of the same size, transparent, is
 shown while the app opens.
 
+## Voice commands of your own
+
+What [voice control](voice.md) does not know can go to a program of yours: see [there](voice.md#a-program-of-your-own).
+
 ## A control service of your own
 
 The home screen gets everything over HTTP from `127.0.0.1:9123`. If you run something with the same interface as

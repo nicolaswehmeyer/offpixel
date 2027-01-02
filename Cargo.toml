@@ -1,7 +1,7 @@
 [workspace]
 resolver = "2"
 exclude = ["app"]
-members = ["crates/offpixel-json", "crates/offpixel-install", "crates/offpixel-ssap", "crates/offpixel-control", "crates/offpixel-ui", "crates/offpixeld"]
+members = ["crates/offpixel-json", "crates/offpixel-install", "crates/offpixel-ssap", "crates/offpixel-control", "crates/offpixel-ui", "crates/offpixeld", "crates/offpixel-voice"]
 
 [workspace.package]
 version = "0.12.0"
@@ -14,3 +14,9 @@ lto = true
 codegen-units = 1
 panic = "abort"
 strip = true
+
+# Speech is the one thing here that has to be fast rather than small.
+[profile.release.package.offpixel-voice]
+opt-level = 3
+[profile.release.package.tinyasr]
+opt-level = 3

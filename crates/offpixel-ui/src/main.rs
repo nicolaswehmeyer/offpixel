@@ -13,6 +13,7 @@ mod gfx;
 mod glass;
 mod hand;
 mod home;
+mod hud;
 mod keyboard;
 mod lang;
 mod menu;
@@ -21,6 +22,7 @@ mod pages;
 mod photo;
 mod sdl;
 mod setup;
+mod shell;
 mod source;
 mod wall;
 mod widgets;
@@ -199,6 +201,10 @@ struct Camera {
 }
 
 fn main() {
+    let home = std::env::var("HOME").unwrap_or_default();
+    if home.ends_with(hud::APP_ID) {
+        return hud::run(&home);
+    }
     // SAM politely kills background apps. The home screen has to survive that: the daemon would bring it
     // straight back, in a loop. SIGKILL still works.
     unsafe {
@@ -815,6 +821,11 @@ impl App {
             }
             "early" => {
                 self.st.early = Some(rest == "on");
+                self.menu.refresh(&self.st);
+                self.dirty = true;
+            }
+            "voice" => {
+                pages::Voice::read(&mut self.st, rest);
                 self.menu.refresh(&self.st);
                 self.dirty = true;
             }

@@ -83,6 +83,7 @@ mod tests {
             include_str!("home.rs"),
             include_str!("widgets.rs"),
             include_str!("main.rs"),
+            include_str!("hud.rs"),
             include_str!("keyboard.rs"),
             include_str!("setup.rs"),
             include_str!("source.rs")

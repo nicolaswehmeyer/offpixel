@@ -9,8 +9,13 @@ APP=/media/developer/apps/usr/palm/applications/org.webosbrew.offpixel
 BREW=/var/lib/webosbrew
 # The early start has an entry in a list of LG's. The daemon knows how to take it out.
 [ -d "$BREW/offpixel-early" ] && "$BREW/offpixel/offpixeld" --early off
+# LG's voice comes back, whatever was set.
+if [ -f "$BREW/init.d/lean" ]; then
+    sed -i 's/"voice": *true/"voice":false/' "$BREW/lean.conf" 2>/dev/null
+    sh "$BREW/init.d/lean" voice
+fi
 rm -f "$BREW/init.d/offpixel" "$BREW/init.d/offpixel-home" "$BREW/init.d/lean" "$BREW/lean.conf"
-rm -rf "$APP" "$BREW/offpixel"
+rm -rf "$APP" "$APP.voice" "$BREW/offpixel" "$BREW/offpixel-voice"
 rm -f /var/luna-service2/*/offpixel-decoder.json
 # "Home screen at power-on" makes webOS start with its home. Without Offpixel standing in, that ends in a dark
 # screen; without the file webOS begins with live TV, as it came from the shop.
@@ -25,6 +30,6 @@ case "$1" in
         umount /etc/palm/webos-preload-manager-conf.json 2>/dev/null && systemctl restart preload-manager
         for p in $(pidof offpixel-ui) $(pidof offpixeld); do kill -9 "$p"; done
         # Without the socket a new installation knows that it has to set itself up.
-        rm -f /tmp/offpixel.sock /tmp/offpixel-home.sock ;;
+        rm -f /tmp/offpixel.sock /tmp/offpixel-home.sock /tmp/offpixel-voice.sock ;;
 esac
 exit 0

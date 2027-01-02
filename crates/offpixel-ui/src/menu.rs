@@ -271,7 +271,7 @@ impl Menu {
                 continue;
             };
             if let Some((category, key)) = key.split_once('/') {
-                if !matches!(category, "local" | "sched" | "input" | "panel") {
+                if !matches!(category, "local" | "sched" | "input" | "panel" | "voice") {
                     by_category.entry(category).or_default().push(key);
                 }
             }
@@ -534,6 +534,10 @@ impl Menu {
             let Some((category, name)) = key.split_once('/') else {
                 continue;
             };
+            if category == "voice" {
+                self.net.daemon(&format!("voice {name} {value}"));
+                continue;
+            }
             let value = encode(&value);
             self.net.get(&match category {
                 "sched" => format!("/schedule/set?key={name}&value={value}"),
@@ -596,6 +600,13 @@ impl Menu {
                 // The daemon says how it went.
                 self.net.daemon(if on { "early on" } else { "early off" });
                 st.early = Some(on);
+                self.rebuild(st);
+            }
+            Do::Voice(on) => {
+                self.net.daemon(if on { "voice on" } else { "voice off" });
+                if let Some(voice) = &mut st.voice {
+                    voice.working(on);
+                }
                 self.rebuild(st);
             }
             Do::System(key) => {

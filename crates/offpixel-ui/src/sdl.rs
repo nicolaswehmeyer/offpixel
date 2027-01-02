@@ -46,6 +46,7 @@ extern "C" {
     pub fn SDL_Init(flags: u32) -> c_int;
     pub fn SDL_RWFromConstMem(data: *const c_void, size: c_int) -> Ptr;
     pub fn SDL_GetError() -> *const c_char;
+    pub fn SDL_GetWindowWMInfo(window: Ptr, info: Ptr) -> c_int;
     pub fn SDL_SetHint(name: *const c_char, value: *const c_char) -> c_int;
     pub fn SDL_GL_SetAttribute(attr: c_int, value: c_int) -> c_int;
     pub fn SDL_CreateWindow(
@@ -124,6 +125,7 @@ pub struct Tm {
 
 pub const INIT_VIDEO: u32 = 0x20;
 pub const WINDOW_FULLSCREEN_OPENGL: u32 = 0x3;
+pub const WINDOW_OPENGL: u32 = 0x2;
 pub const RENDERER_ACCELERATED_VSYNC: u32 = 0x2 | 0x4;
 pub const GL_ALPHA_SIZE: c_int = 3;
 pub const BLEND: u32 = 1;

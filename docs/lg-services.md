@@ -25,7 +25,9 @@ Findings worth keeping:
   restarts, as webOS does itself while it starts, the page is gone and the service does not notice: connections from an
   iPhone time out until the next standby. `offpixeld` looks after every power-on and every restart of the runtime, and restarts the
   service if the page is missing for 15 s.
-- Never offered: voice, USB playback and app updates.
+- Never offered: USB playback and app updates.
+- **LG Voice** covers `voiceconductor`, `voiceinput`, `nlpmanager` and `com.webos.service.microphone`, together about 20 MB. Offpixel's own
+  [voice control](voice.md) needs it off and switches it by itself.
 - The YouTube app on a phone finds the TV through DIAL: a search by multicast (SSDP), answered by `upnpd`, then HTTP on port
   36866. None of the switches here touches it. If the TV answers a search sent from itself but not one from another
   device, the network drops the multicast, for example through IGMP snooping between access points.

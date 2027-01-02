@@ -165,6 +165,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "offpixel-voice"
+version = "0.12.0"
+dependencies = [
+ "tinyasr",
+]
+
+[[package]]
 name = "offpixeld"
 version = "0.12.0"
 dependencies = [
@@ -329,6 +336,11 @@ dependencies = [
  "rustix",
  "windows-sys 0.61.2",
 ]
+
+[[package]]
+name = "tinyasr"
+version = "0.2.0"
+source = "git+https://github.com/dkaraush/tinyasr?rev=1aeee83863b9fd795a8b994965d379735dfdab67#1aeee83863b9fd795a8b994965d379735dfdab67"
 
 [[package]]
 name = "unicode-ident"

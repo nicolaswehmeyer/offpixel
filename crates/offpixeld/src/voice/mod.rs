@@ -1,0 +1,741 @@
+//! Voice control: hold the microphone key, speak, let go. Everything happens on the TV.
+//!
+//!   key down    the remote's microphone is opened, its sound goes to the recogniser
+//!   key up      the microphone is closed; the text becomes a command, goes into the text field in front, or to a program of
+//!               the user's (`handler`)
+//!
+//! This runs as a process of its own (`offpixeld --voice`). Should it ever crash, the daemon closes the microphone and starts
+//! it again, and the home screen does not notice. Nothing that was said is written down anywhere, neither sound nor text.
+//!
+//! docs/voice.md describes it from the outside.
+
+mod act;
+mod commands;
+mod engine;
+mod hud;
+mod model;
+mod msbc;
+mod remote;
+mod words;
+
+use crate::{luna, Link};
+use act::Said;
+use engine::Engine;
+use hud::Hud;
+use offpixel_json::{quote, Value};
+use remote::{Keys, Remote, MICROPHONE};
+use std::io::{Read, Write};
+use std::os::unix::fs::MetadataExt;
+use std::path::Path;
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::time::{Duration, Instant};
+
+pub const ARGUMENT: &str = "--voice";
+const CONFIG: &str = "/var/lib/webosbrew/offpixel/voice.json";
+const HANDLER: &str = "/var/lib/webosbrew/offpixel/voice-handler";
+const LEAN: &str = "/var/lib/webosbrew/init.d/lean";
+const LEAN_CONF: &str = "/var/lib/webosbrew/lean.conf";
+const LGS: &str = "/usr/sbin/voiceconductor";
+/// TVs with less memory than this are better off without.
+const MEMORY_KB: u64 = 1_200_000;
+
+/// Nobody speaks longer to a TV. Whatever happens, the microphone is closed then.
+const LONGEST: Duration = Duration::from_secs(15);
+/// A shorter press is a slip.
+const SHORTEST: Duration = Duration::from_millis(250);
+/// The model is loaded with the first key of the remote and leaves this long after the last.
+const STAYS: Duration = Duration::from_secs(600);
+
+// ---- settings --------------------------------------------------------------------------------------------
+
+#[derive(Clone, Debug, PartialEq)]
+struct Config {
+    on: bool,
+    /// `auto` or one of `model::LANGUAGES`.
+    language: String,
+    /// What begins with this name goes to the handler, whatever follows.
+    name: String,
+}
+
+impl Config {
+    fn load() -> Config {
+        read_config(&std::fs::read_to_string(CONFIG).unwrap_or_default())
+    }
+
+    fn save(&self) -> std::io::Result<()> {
+        let text = format!(
+            "{{\"on\":{},\"language\":{},\"name\":{}}}\n",
+            self.on,
+            quote(&self.language),
+            quote(&self.name)
+        );
+        crate::early::write(CONFIG, &text, 0o644)
+    }
+
+    fn language(&self) -> String {
+        let tv = || {
+            let info = std::fs::read_to_string("/var/luna/preferences/localeInfo").ok()?;
+            let info = offpixel_json::parse(&info).ok()?;
+            let locale = info.path(&["localeInfo", "locales", "UI"])?.as_str()?;
+            Some(locale.split('-').next()?.to_owned())
+        };
+        let wanted = match &*self.language {
+            "auto" => tv().unwrap_or_default(),
+            l => l.into(),
+        };
+        let known = model::LANGUAGES.contains(&&*wanted);
+        if known {
+            wanted
+        } else {
+            "en".into()
+        }
+    }
+}
+
+fn read_config(text: &str) -> Config {
+    let v = offpixel_json::parse(text).unwrap_or(Value::Null);
+    let word = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").to_owned();
+    let language = word("language");
+    Config {
+        on: v.get("on").and_then(Value::as_bool) == Some(true),
+        language: if model::LANGUAGES.contains(&&*language) {
+            language
+        } else {
+            "auto".into()
+        },
+        name: word("name"),
+    }
+}
+
+// ---- in the daemon ---------------------------------------------------------------------------------------
+
+static BUSY: AtomicBool = AtomicBool::new(false);
+/// Goes up with every change, so that the process starts anew.
+static CHANGES: AtomicU32 = AtomicU32::new(0);
+
+/// Whether this TV can do it at all: a Magic Remote, and room for the model.
+fn is_possible() -> bool {
+    let info = std::fs::read_to_string("/proc/meminfo").unwrap_or_default();
+    let all = info.lines().find_map(|l| l.strip_prefix("MemTotal:"));
+    let kb = all.and_then(|l| l.split_whitespace().next()?.parse::<u64>().ok());
+    kb.is_some_and(|kb| kb >= MEMORY_KB) && !Keys::open().is_empty()
+}
+
+/// For the settings: `voice on|off <language>`, or nothing where it is not offered.
+pub fn state() -> Option<String> {
+    is_possible().then(|| {
+        let c = Config::load();
+        format!("voice {} {}", if c.on { "on" } else { "off" }, c.language)
+    })
+}
+
+/// `on`, `off` or `language <l>`. None of it opens the microphone; only the key does.
+pub fn handle(request: &str, link: &Link) {
+    let mut config = Config::load();
+    match request.split_once(' ') {
+        None if request == "on" && is_possible() => config.on = true,
+        None if request == "off" => config.on = false,
+        Some(("language", l)) if l == "auto" || model::LANGUAGES.contains(&l) => {
+            config.language = l.into()
+        }
+        _ => return,
+    }
+    if BUSY.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let link = link.clone();
+    std::thread::spawn(move || {
+        if let Err(why) = apply(&config, &link) {
+            link.send(&format!("voice error {why}"));
+        }
+        BUSY.store(false, Ordering::SeqCst);
+        link.send(&state().unwrap_or_default());
+    });
+}
+
+fn apply(config: &Config, link: &Link) -> Result<(), &'static str> {
+    let was = Config::load().on;
+    if config.on {
+        // First everything that can go wrong. Until it is there, LG's voice stays as it is.
+        let last = AtomicU32::new(101);
+        model::fetch(&config.language(), &|percent| {
+            if last.swap(percent as u32, Ordering::Relaxed) != percent as u32 {
+                link.send(&format!("voice progress {percent}"));
+            }
+        })?;
+    }
+    config.save().map_err(|_| "storage")?;
+    CHANGES.fetch_add(1, Ordering::SeqCst);
+    if was != config.on {
+        lgs_voice(!config.on).map_err(|_| "storage")?;
+    }
+    if !config.on {
+        model::remove();
+    }
+    Ok(())
+}
+
+/// Switches LG's voice services back on or off, as the switch under LG Services does.
+fn lgs_voice(on: bool) -> std::io::Result<()> {
+    let text = std::fs::read_to_string(LEAN_CONF).unwrap_or_default();
+    let mut all = match offpixel_json::parse(&text) {
+        Ok(Value::Obj(all)) => all,
+        _ => Default::default(),
+    };
+    all.insert("voice".into(), Value::Bool(!on));
+    let pairs = all
+        .iter()
+        .map(|(k, v)| format!("{}:{}", quote(k), v.as_bool() == Some(true)));
+    let text = format!("{{{}}}\n", pairs.collect::<Vec<_>>().join(","));
+    crate::early::write(LEAN_CONF, &text, 0o644)?;
+    lean();
+    Ok(())
+}
+
+/// The group "voice" alone, at once.
+fn lean() {
+    let mut c = Command::new("sh");
+    c.args([LEAN, "voice"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    let _ = c.status();
+}
+
+/// Keeps the process going while voice control is on.
+pub fn watch() {
+    let Ok(me) = std::env::current_exe() else {
+        return;
+    };
+    loop {
+        let seen = CHANGES.load(Ordering::SeqCst);
+        let changed = || CHANGES.load(Ordering::SeqCst) != seen;
+        if Config::load().on {
+            if let Ok(mut child) = Command::new(&me).arg(ARGUMENT).stdin(Stdio::null()).spawn() {
+                while !changed() && matches!(child.try_wait(), Ok(None)) {
+                    std::thread::sleep(Duration::from_millis(500));
+                }
+                let _ = child.kill();
+                let _ = child.wait();
+                // It may have ended in the middle of a sentence.
+                if let Some(remote) = Remote::find() {
+                    remote.silence();
+                }
+            }
+            if !changed() {
+                std::thread::sleep(Duration::from_secs(5));
+            }
+        } else {
+            std::thread::sleep(Duration::from_secs(1));
+        }
+    }
+}
+
+// ---- the process -----------------------------------------------------------------------------------------
+
+/// Is LG's own voice out of the way? As long as it is not, the key belongs to it.
+fn is_ours() -> bool {
+    let covered = |mounts: String| mounts.contains(&format!(" {LGS} "));
+    !Path::new(LGS).exists() || std::fs::read_to_string("/proc/mounts").is_ok_and(covered)
+}
+
+pub fn run() {
+    let config = Config::load();
+    let language = config.language();
+    if let Some(remote) = Remote::find() {
+        remote.silence();
+    }
+    if !is_ours() {
+        lean(); // at boot the other groups take their time
+    }
+    let hud = Hud::open();
+    let mut voice = Voice {
+        config,
+        language,
+        hud,
+        engine: None,
+        apps: Vec::new(),
+        closing: None,
+    };
+    let mut keys = Keys::open();
+    let mut used = Instant::now();
+    loop {
+        // Devices are opened anew now and then: after standby an old handle may be deaf without saying so.
+        let files: Vec<_> = keys.files().collect();
+        let quiet = !remote::wait(&files, Duration::from_secs(20)).contains(&true);
+        let presses = if quiet { Ok(Vec::new()) } else { keys.read() };
+        if quiet || presses.is_err() {
+            let new = Keys::open();
+            if presses.is_err() || new.is_empty() {
+                std::thread::sleep(Duration::from_secs(1));
+            }
+            keys = new;
+        }
+        let presses = presses.unwrap_or_default();
+        if presses.iter().any(|p| p.down) {
+            used = Instant::now();
+            voice.warm();
+        }
+        if presses.iter().any(|p| p.down && p.code == MICROPHONE) && is_ours() {
+            voice.conversation(&keys);
+            used = Instant::now();
+        }
+        if used.elapsed() > STAYS {
+            voice.engine = None;
+            voice.hud.close();
+        }
+    }
+}
+
+struct Voice {
+    config: Config,
+    language: String,
+    hud: Hud,
+    engine: Option<Engine>,
+    apps: Vec<commands::App>,
+    /// The last microphone that was closed, until it is certain.
+    closing: Option<std::thread::JoinHandle<bool>>,
+}
+
+/// What came of a press.
+enum Heard {
+    /// Too short, or nobody said anything.
+    Nothing(bool),
+    Text(String),
+}
+
+impl Voice {
+    /// Loads the model if it is not there. Called with every key, because then the microphone may be next.
+    fn warm(&mut self) -> Option<&'static str> {
+        if self.engine.as_mut().is_some_and(Engine::is_alive) {
+            return None;
+        }
+        self.apps = act::apps();
+        let mut names: Vec<String> = self.apps.iter().map(|a| a.title.clone()).collect();
+        names.push(self.config.name.clone());
+        match Engine::start(&self.language, &names) {
+            Ok(engine) => {
+                self.engine = Some(engine);
+                None
+            }
+            Err(why) => {
+                self.engine = None;
+                Some(why)
+            }
+        }
+    }
+
+    fn conversation(&mut self, keys: &Keys) {
+        if let Some(why) = self.warm() {
+            return self.hud.say("problem", &(why, vec![]));
+        }
+        let (kind, said, heard) = match self.listen(keys) {
+            Err(why) => ("problem", (why, vec![]), String::new()),
+            Ok(Heard::Nothing(false)) => return self.hud.hide(),
+            Ok(Heard::Nothing(true)) => (
+                "problem",
+                ("Hold the button while you speak", vec![]),
+                String::new(),
+            ),
+            Ok(Heard::Text(text)) => {
+                let (kind, said) = self.answer(&text);
+                (kind, said, text)
+            }
+        };
+        self.hud.result(kind, &said, &heard);
+    }
+
+    /// From key down to key up. The microphone is open in here and nowhere else.
+    fn listen(&mut self, keys: &Keys) -> Result<Heard, &'static str> {
+        if self
+            .closing
+            .take()
+            .is_some_and(|c| !c.join().unwrap_or(false))
+        {
+            return Err("The remote does not answer.");
+        }
+        let start = Instant::now();
+        // A remote that has just woken up needs a moment to connect.
+        let remote = loop {
+            match Remote::find() {
+                Some(r) => break r,
+                None if start.elapsed() > Duration::from_secs(2) => {
+                    return Err("The remote does not answer.")
+                }
+                None if !keys.is_down(MICROPHONE) => return Ok(Heard::Nothing(true)),
+                None => std::thread::sleep(Duration::from_millis(30)),
+            }
+        };
+        self.hud.listening();
+        let engine = self
+            .engine
+            .as_mut()
+            .ok_or("Voice control does not work on this TV.")?;
+        engine.begin();
+        let opened = remote.microphone(true);
+        let on = opened && is_on();
+        let mut speech = Speech::default();
+        let mut early = None;
+        let mut lost = false;
+        let mut decoder = msbc::Decoder::new();
+        while on && keys.is_down(MICROPHONE) && start.elapsed() < LONGEST {
+            remote::wait(&[&remote.file], Duration::from_millis(50));
+            let mut samples = Vec::new();
+            match remote.sound() {
+                Ok(reports) => {
+                    for r in &reports {
+                        remote::samples(r, &mut decoder, &mut samples);
+                    }
+                }
+                Err(_) => {
+                    lost = true;
+                    break;
+                }
+            }
+            if samples.is_empty() {
+                continue;
+            }
+            engine.hear(&samples);
+            if let Some(level) = speech.hear(&samples) {
+                self.hud.level(level);
+            }
+            // A pause may be the end: start on what there is, so that the text is there when the key comes up.
+            if speech.pauses() && early.is_none_or(|(_, loud)| loud != speech.loud) {
+                early = Some((engine.ask(), speech.loud));
+            }
+        }
+        remote.microphone(false);
+        let held = start.elapsed();
+        self.closing = Some(std::thread::spawn(move || remote.silence()));
+        if !opened {
+            return Err("The remote does not answer.");
+        }
+        if !on {
+            return Ok(Heard::Nothing(false));
+        }
+        if lost {
+            return Err("The connection to the remote was lost.");
+        }
+        if speech.loud < Speech::ENOUGH {
+            return Ok(Heard::Nothing(held < SHORTEST));
+        }
+        self.hud.say("thinking", &("One moment", vec![]));
+        let number = match early {
+            Some((number, loud)) if loud == speech.loud => number,
+            _ => engine.ask(),
+        };
+        let Some(text) = engine.answer(number, Duration::from_secs(8)) else {
+            self.engine = None; // stuck; the next key starts a new one
+            return Err("That took too long.");
+        };
+        Ok(if text.chars().any(char::is_alphanumeric) {
+            Heard::Text(text)
+        } else {
+            Heard::Nothing(false)
+        })
+    }
+
+    fn answer(&self, text: &str) -> (&'static str, Said) {
+        if let Some(rest) = commands::addressed(text, &self.config.name) {
+            return self.hand_on(if rest.is_empty() { text } else { rest });
+        }
+        match text_field() {
+            Field::Open => {
+                let text = text.trim_end_matches(['.', '…']);
+                act::insert(text);
+                return ("done", ("{}", vec![text.into()]));
+            }
+            Field::Secret => return ("problem", ("No voice input for passwords", vec![])),
+            Field::None => {}
+        }
+        match commands::understand(text, &self.language, &self.apps) {
+            Some(command) => ("done", act::run(command, &front(), &self.apps)),
+            None => self.hand_on(text),
+        }
+    }
+
+    /// To a program of the user's, if there is one.
+    fn hand_on(&self, text: &str) -> (&'static str, Said) {
+        if !is_trusted(Path::new(HANDLER)) {
+            return ("problem", ("Not understood: {}", vec![text.into()]));
+        }
+        self.hud.say("thinking", &("{}", vec![text.into()]));
+        match handler(HANDLER, &self.language, text) {
+            Some(answer) if answer.is_empty() => ("done", ("{}", vec![text.into()])),
+            Some(answer) => ("answer", ("{}", vec![answer])),
+            None => ("problem", ("No answer", vec![])),
+        }
+    }
+}
+
+/// Tells speech from silence by how loud it is, in steps of 20 ms.
+#[derive(Default)]
+struct Speech {
+    rest: Vec<i16>,
+    /// Steps with speech in them, and silent ones since the last of those.
+    loud: u32,
+    silent: u32,
+}
+
+impl Speech {
+    const STEP: usize = 320;
+    /// The click of the key is louder than this for one or two steps, a word for ten and more.
+    const LOUD: f32 = 300.0;
+    const ENOUGH: u32 = 5;
+
+    /// Returns the loudest step as 0 to 100.
+    fn hear(&mut self, samples: &[i16]) -> Option<u32> {
+        self.rest.extend(samples);
+        let whole = self.rest.len() / Self::STEP * Self::STEP;
+        let mut most: Option<f32> = None;
+        for step in self.rest[..whole].as_chunks::<{ Self::STEP }>().0 {
+            let power = step.iter().map(|s| f32::from(*s).powi(2)).sum::<f32>() / Self::STEP as f32;
+            let level = power.sqrt();
+            if level > Self::LOUD {
+                self.loud += 1;
+                self.silent = 0;
+            } else {
+                self.silent += 1;
+            }
+            most = Some(most.map_or(level, |m| m.max(level)));
+        }
+        self.rest.drain(..whole);
+        // From -50 dB to -14 dB of full scale.
+        most.map(|l| {
+            (((l / 32768.0).max(1e-5).log10() * 20.0 + 50.0) / 36.0 * 100.0).clamp(0.0, 100.0)
+                as u32
+        })
+    }
+
+    fn pauses(&self) -> bool {
+        self.loud >= 2 * Self::ENOUGH && self.silent >= 10
+    }
+}
+
+fn is_on() -> bool {
+    let reply = luna::call("luna://com.webos.service.tvpower/power/getPowerState", "{}");
+    reply.as_ref().and_then(|r| r.get("state")?.as_str()) == Some("Active")
+}
+
+fn front() -> String {
+    let reply = luna::call(
+        "luna://com.webos.applicationManager/getForegroundAppInfo",
+        "{}",
+    );
+    let id = reply.as_ref().and_then(|r| r.get("appId")?.as_str());
+    id.unwrap_or_default().into()
+}
+
+#[derive(Debug, PartialEq)]
+enum Field {
+    None,
+    Open,
+    Secret,
+}
+
+fn text_field() -> Field {
+    let reply = luna::call(
+        "luna://com.webos.service.ime/registerRemoteKeyboard",
+        "{\"subscribe\":true}",
+    );
+    reply.map_or(Field::None, |r| field(&r))
+}
+
+fn field(reply: &Value) -> Field {
+    let widget = reply.get("currentWidget").unwrap_or(reply);
+    let flag = |k: &str| widget.get(k).and_then(Value::as_bool) == Some(true);
+    if !flag("focus") {
+        return Field::None;
+    }
+    let kind = widget
+        .get("contentType")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let kind = kind.to_ascii_lowercase();
+    if flag("hiddenText")
+        || flag("sensitiveData")
+        || ["password", "pin", "secret"]
+            .iter()
+            .any(|s| kind.contains(s))
+    {
+        Field::Secret
+    } else {
+        Field::Open
+    }
+}
+
+/// Only root may have put it there, or any app could listen in.
+fn is_trusted(file: &Path) -> bool {
+    let roots = |p: &Path| {
+        std::fs::symlink_metadata(p).is_ok_and(|m| {
+            m.uid() == 0
+                && m.mode() & 0o022 == 0
+                && (m.is_dir() || (m.is_file() && m.mode() & 0o111 != 0))
+        })
+    };
+    file.ancestors().all(roots)
+}
+
+/// Gives the text to the program and waits for what it has to say. It runs as `nobody`, with an empty environment.
+fn handler(program: &str, language: &str, text: &str) -> Option<String> {
+    const PATIENCE: Duration = Duration::from_secs(45);
+    const MOST: u64 = 4096;
+    let mut command = Command::new(program);
+    command
+        .arg(language)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    engine::unprivileged(&mut command, 5);
+    let mut child = command.spawn().ok()?;
+    let _ = child.stdin.take()?.write_all(text.as_bytes());
+    let out = child.stdout.take()?;
+    let reader = std::thread::spawn(move || {
+        let mut all = Vec::new();
+        let _ = out.take(MOST).read_to_end(&mut all);
+        all
+    });
+    let start = Instant::now();
+    while !reader.is_finished() && start.elapsed() < PATIENCE {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let done = reader.is_finished();
+    if !done {
+        let _ = child.kill();
+    }
+    let fine = child.wait().is_ok_and(|s| s.success());
+    let all = reader.join().ok()?;
+    let answer = String::from_utf8_lossy(&all);
+    let answer: Vec<&str> = answer.split_whitespace().collect();
+    (done && fine).then(|| answer.join(" "))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn off_until_switched_on() {
+        let c = read_config("");
+        assert_eq!((c.on, &*c.language, &*c.name), (false, "auto", ""));
+        let c = read_config(r#"{"on":true,"language":"de","name":"Jarvis"}"#);
+        assert_eq!((c.on, &*c.language, &*c.name), (true, "de", "Jarvis"));
+        assert_eq!(read_config(r#"{"language":"../x"}"#).language, "auto");
+    }
+
+    #[test]
+    fn a_click_is_no_speech() {
+        let mut s = Speech::default();
+        s.hear(&[8000; 320]);
+        s.hear(&[10; 320 * 20]);
+        assert!(s.loud < Speech::ENOUGH && !s.pauses());
+        for _ in 0..20 {
+            s.hear(&[2000; 320]);
+        }
+        assert!(s.loud >= Speech::ENOUGH && !s.pauses());
+        s.hear(&[10; 320 * 9]);
+        assert!(!s.pauses());
+        s.hear(&[10; 320]);
+        assert!(s.pauses());
+    }
+
+    #[test]
+    fn passwords_are_not_dictated() {
+        let read = |s: &str| field(&offpixel_json::parse(s).unwrap());
+        assert_eq!(read(r#"{"currentWidget":{"focus":false}}"#), Field::None);
+        assert_eq!(
+            read(r#"{"currentWidget":{"focus":true,"contentType":"text"}}"#),
+            Field::Open
+        );
+        assert_eq!(
+            read(r#"{"currentWidget":{"focus":true,"contentType":"password"}}"#),
+            Field::Secret
+        );
+        assert_eq!(
+            read(r#"{"currentWidget":{"focus":true,"hiddenText":true}}"#),
+            Field::Secret
+        );
+        assert_eq!(read(r#"{"returnValue":false}"#), Field::None);
+    }
+
+    #[test]
+    fn a_handler_others_can_change_is_not_run() {
+        let file = std::env::temp_dir().join("offpixel-handler-test");
+        std::fs::write(&file, "#!/bin/sh\n").unwrap();
+        assert!(!is_trusted(&file), "not root's");
+        assert!(!is_trusted(Path::new("/nowhere/voice-handler")));
+    }
+}
+
+/// The whole way from the sound of the remote to the command, with recordings of your own (docs/voice.md, "Testing"):
+///
+///   VOICE_ENGINE=<offpixel-voice> VOICE_MODELS=<folder> VOICE_CLIPS=<folder with *.msbc> VOICE_LANGUAGE=de \
+///       cargo test -p offpixeld recordings -- --ignored --nocapture
+#[cfg(test)]
+mod recordings {
+    use super::*;
+
+    #[test]
+    #[ignore = "needs a model and recordings"]
+    fn recordings() {
+        let from = |k: &str| std::env::var(k).unwrap_or_else(|_| panic!("{k} is not set"));
+        let (models, language) = (from("VOICE_MODELS"), from("VOICE_LANGUAGE"));
+        let apps: Vec<commands::App> = [
+            "YouTube",
+            "Netflix",
+            "Disney+",
+            "Prime Video",
+            "ARD Mediathek",
+            "Apple TV",
+        ]
+        .map(|title| commands::App {
+            id: title.to_lowercase(),
+            title: title.into(),
+        })
+        .into();
+        let model = match &*language {
+            "en" => "en.tzf",
+            "es" => "en-es-it-pt.tzf",
+            _ => "fr-de.tzf",
+        };
+        let child = Command::new(from("VOICE_ENGINE"))
+            .args([
+                format!("{models}/{model}"),
+                format!("{models}/silero_vad.onnx"),
+                language.clone(),
+                "2".into(),
+            ])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let names: Vec<String> = apps.iter().map(|a| a.title.clone()).collect();
+        let mut engine = Engine::over(child, &language, &names);
+        let mut clips: Vec<_> = std::fs::read_dir(from("VOICE_CLIPS"))
+            .unwrap()
+            .flatten()
+            .map(|f| f.path())
+            .filter(|p| p.extension().is_some_and(|e| e == "msbc"))
+            .collect();
+        clips.sort();
+        for clip in clips {
+            let sound = std::fs::read(&clip).unwrap();
+            let (mut decoder, mut samples) = (msbc::Decoder::new(), Vec::new());
+            for frame in sound.chunks(msbc::FRAME) {
+                samples.extend(decoder.frame(frame).into_iter().flatten());
+            }
+            let mut speech = Speech::default();
+            speech.hear(&samples);
+            engine.begin();
+            engine.hear(&samples);
+            let number = engine.ask();
+            let text = engine
+                .answer(number, Duration::from_secs(20))
+                .expect("an answer");
+            let command = commands::understand(&text, &language, &apps);
+            let name = clip.file_stem().unwrap().to_string_lossy().into_owned();
+            println!("{name} | {} steps | {text} | {command:?}", speech.loud);
+        }
+    }
+}

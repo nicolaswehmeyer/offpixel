@@ -12,11 +12,15 @@
 #   btaudio    Bluetooth headphones and speakers
 #   airplay    AirPlay from iPhone, iPad and Mac
 #   homekit    the TV in Apple Home
-# Left alone on purpose: voice (YouTube voice search), app updates (sdx, appinstalld), and the
-# tuner services: the HDMI inputs run through legacy-broadcast and stay black without it.
+#   voice      LG's voice assistant, voice search in apps, USB microphones. Offpixel's own voice control
+#              (docs/voice.md) needs this off and switches it by itself
+# Left alone on purpose: app updates (sdx, appinstalld), and the tuner services: the HDMI inputs run
+# through legacy-broadcast and stay black without it.
+#
+# "lean voice" applies that one group at once, also while the TV starts.
 
 # At boot the home screen goes first; stopping services takes a while.
-if [ -z "$LEAN_NOW" ] && [ "$(cut -d. -f1 /proc/uptime)" -lt 120 ]; then
+if [ -z "$1" ] && [ -z "$LEAN_NOW" ] && [ "$(cut -d. -f1 /proc/uptime)" -lt 120 ]; then
     ( sleep 25; LEAN_NOW=1 setsid sh "$0" ) >/dev/null 2>&1 </dev/null &
     exit 0
 fi
@@ -24,7 +28,7 @@ fi
 CONF=/var/lib/webosbrew/lean.conf
 EMPTY=/var/lib/webosbrew/empty
 STUB=/var/lib/webosbrew/bin/stub.sh
-[ -f "$CONF" ] || echo '{"cloud":false,"ai":false,"sharing":false,"camera":false,"btaudio":false,"airplay":false,"homekit":false}' > "$CONF"
+[ -f "$CONF" ] || echo '{"cloud":false,"ai":false,"sharing":false,"camera":false,"btaudio":false,"airplay":false,"homekit":false,"voice":false}' > "$CONF"
 mkdir -p "$EMPTY"
 [ -x "$STUB" ] || { printf '#!/bin/sh\nexit 0\n' > "$STUB"; chmod +x "$STUB"; }
 
@@ -67,6 +71,15 @@ end() { for p in $(pgrep -f "$1"); do kill -9 "$p" 2>/dev/null; done; }
 group() {
     if on "$1"; then state=off; else state=on; fi
 }
+
+# LG's process for the key goes first: as long as it is there, a press would reach it.
+group voice
+units $state voiceconductor voiceinput voiceinput_hidraw com.webos.service.microphone
+for f in voiceconductor voiceinput voiceinput_hidraw nlpmanager com.webos.service.microphone; do
+    cover $state /usr/sbin/$f
+    [ $state = on ] || end "^/usr/sbin/$f( |\$)"
+done
+[ "$1" != voice ] || exit 0
 
 group cloud
 units $state ocp ocpservice remotelogger

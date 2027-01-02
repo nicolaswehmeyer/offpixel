@@ -53,6 +53,7 @@ const LEAN: &[(&str, &[&str])] = &[
             "/etc/systemd/system/btaudiosnk.service",
         ],
     ),
+    ("voice", &["/usr/sbin/voiceconductor"]),
     ("airplay", &["/usr/sbin/airplay"]),
     ("homekit", &["/usr/sbin/homekit"]),
 ];
